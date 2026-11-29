@@ -1,370 +1,250 @@
-# Elearn Adda – Full-Stack E-Learning Platform
+# Elearn Adda – Full-Stack E-Learning Platform with an AI Tutor
 
-A modern e-learning platform designed for both instructors and students, built to deliver course creation, enrollment, progress tracking, AI-assisted learning, certificate generation, job placement support, and secure digital payments in a single end-to-end application.
-
-This project demonstrates end-to-end full-stack development, user role separation, API design, cloud media handling, search optimization, and production-oriented application architecture suitable for a 2+ years experienced developer resume.
+A full-stack e-learning platform for students, instructors and admins: course creation, a faceted course catalog, Stripe and PayPal payments, progress tracking, certificates, a job board, and an **AI tutor that answers from the course's own notes using RAG** — with an **evaluation suite and CI quality gate** to measure and protect answer quality.
 
 ---
 
-## Project Overview
+## Highlights
 
-Elearn Adda is a feature-rich learning management platform where:
-
-- Instructors can create and manage online courses
-- Students can browse and purchase courses
-- Learners can watch course videos and track progress
-- A built-in AI assistant helps answer course-related questions
-- Certificates are auto-generated upon course completion
-- Users can apply for jobs using verified credentials
-- Payments are integrated using PayPal
-- WhatsApp notifications support enrollment and completion messaging
-- Elasticsearch is used for course search and filtering
-
-The solution combines a React frontend, Express backend, MongoDB data layer, Redis job support, and Docker-based infrastructure for smooth local development and deployment readiness.
+- **AI tutor with RAG** — lecture notes are chunked, embedded and stored as vectors in Elasticsearch; each question runs a course-filtered vector search and the tutor answers from the retrieved notes, or says the topic isn't covered.
+- **Self-hosted LLM** — runs locally on Ollama (Qwen2.5-Coder 7B + nomic-embed-text) through an OpenAI-compatible client, so the provider (Ollama, Groq, OpenAI) changes through `.env` only.
+- **LLMOps: evaluation + quality gate** — a labelled question set, retrieval metrics (hit rate, MRR, coverage accuracy), LLM-as-judge answer grading, and a GitHub Actions workflow that fails when retrieval quality drops.
+- **Payments** — Stripe Checkout and PayPal, with signed webhooks and idempotent order finalization (demo mode when no keys are set).
+- **Faceted catalog** — filter counts, price ranges, sorting, debounced search, and filters kept in the URL so views are shareable.
+- **Admin dashboard**, **email notifications** (BullMQ), **2FA**, **certificates** and a **job board**.
+- **Tested and containerized** — Jest + Vitest suites, Dockerfiles, nginx and Docker Compose.
 
 ---
 
-## Why This Project Is Resume-Strong
+## AI Tutor and RAG Pipeline
 
-This project highlights strong full-stack engineering capabilities across:
+### How it works
 
-- Frontend development with React, Vite, and Tailwind CSS
-- Backend API development with Node.js and Express.js
-- Database modeling and data management with MongoDB and Mongoose
-- Search engineering with Elasticsearch
-- Authentication and authorization with JWT and Google OAuth
-- Security enhancements like 2FA support
-- Cloud media storage with Cloudinary
-- Payment integration with PayPal
-- Background job processing patterns using Redis/BullMQ
-- AI-powered course assistant experience
-- Production-aware deployment setup with Docker Compose
+```mermaid
+flowchart LR
+  subgraph Ingest["Ingest (run when notes change)"]
+    A[rag-docs/&lt;courseId&gt;/*.md] --> B[chunkText<br/>150 words, 30 overlap]
+    B --> C[nomic-embed-text<br/>768-dim vectors]
+    C --> D[(Elasticsearch<br/>course_chunks)]
+  end
+  subgraph Answer["Answer (every question)"]
+    Q[Student question<br/>+ courseId] --> E[Embed question]
+    E --> F[kNN search, top 4<br/>filtered by courseId]
+    D --> F
+    F --> G{best score ≥ 0.80?}
+    G -- yes --> H[Add notes to prompt]
+    G -- no --> I[Tell tutor: say<br/>'not covered']
+    H --> J[Qwen2.5-Coder via Ollama]
+    I --> J
+    J --> K[Streamed answer<br/>SSE → React chat]
+  end
+```
+
+**Ingest** (`npm run rag:ingest`): notes in `server/rag-docs/<courseId>/` are split into overlapping 150-word chunks, embedded with `nomic-embed-text` (`search_document:` prefix) and bulk-stored in the `course_chunks` index (`dense_vector`, 768 dims, cosine, HNSW). Re-running replaces a course's chunks, so there are no duplicates.
+
+**Answer**: the question is embedded (`search_query:` prefix) and a kNN search returns the 4 closest chunks **from that course only**. Because search always returns something, a **relevance threshold** decides in code whether the notes really cover the question; if not, the tutor is told to say so instead of improvising from unrelated notes. The answer streams to the chat over Server-Sent Events and renders as markdown.
+
+### AI features
+- **Tutor chat** — course-aware, detailed by default and short on request, streamed token by token, cancelled when the student leaves.
+- **AI quizzes** — 3 multiple-choice questions per lecture via JSON mode, schema-validated, with a question-bank fallback and caching.
+- **Smart search** — the model extracts filters (topic, level, max price) from natural language; MongoDB does the search, so results are always real courses.
+- **Safety** — JWT-protected `/ai` routes, per-user rate limiting, input limits, and graceful fallbacks when Elasticsearch or the model is unavailable.
+
+---
+
+## LLMOps: Evaluation and Quality Gate
+
+The tutor's quality is measured, not guessed. The chat and the evaluations share one prompt builder (`server/helpers/tutor.js`), so what is evaluated is exactly what students get.
+
+| Piece | What it does |
+|---|---|
+| `server/eval/rag-dataset.json` | 22 labelled questions: 17 covered (many paraphrased, so keyword overlap doesn't help) and 5 not covered (off-topic, plus a question asked in the wrong course) |
+| `npm run eval:retrieval` | **Hit rate @4**, **MRR** and **coverage accuracy** of the threshold; saves a JSON report; exit code 1 below target |
+| `npm run eval:answers` | Generates real answers and grades them: "not covered" honesty (deterministic check), **key-point recall** and **groundedness (1–5)** via LLM-as-judge; supports an independent judge model through `JUDGE_BASE_URL` / `JUDGE_MODEL` |
+| `.github/workflows/rag-eval.yml` | On changes to RAG code, notes or the dataset: starts Elasticsearch and Ollama, rebuilds the index, runs the retrieval eval and uploads the report |
+
+### Result: threshold tuning from data
+
+The first evaluation showed retrieval was perfect but the relevance threshold was too strict: 4 covered questions (e.g. *"PUT vs PATCH"*) would have been answered as "not covered". A threshold sweep found the best value:
+
+| Threshold | Hit rate @4 | MRR | Coverage accuracy |
+|---|---|---|---|
+| 0.82 (before) | 100% | 1.00 | 82% |
+| **0.80 (after)** | **100%** | **1.00** | **91%** |
+
+A keyword (BM25) hybrid was also tested and did not separate covered from uncovered questions better, so it was not added. Reports are in `server/eval/reports/`.
 
 ---
 
 ## Core Features
 
-### 1. Instructor Module
-- Create, edit, and publish courses
-- Manage course curriculum and lecture videos
-- Upload media to Cloudinary
-- Update course details and pricing
-- Track enrolled students
+### Students
+- Browse a faceted catalog: category, level, price and language filters with live counts; sort by popularity, rating, newest, price or best match
+- Shareable filtered views (filters live in the URL), debounced search, mobile filter drawer
+- Pay with card (Stripe) or PayPal; track lecture progress; earn and verify certificates
+- Ask the AI tutor on any course page; take AI-generated quizzes per lecture
 
-### 2. Student Module
-- Browse course catalog and view course details
-- Search and filter courses by category, level, and language
-- Purchase courses using PayPal checkout
-- Track lecture-wise learning progress
-- View purchased courses and resume learning
-- Download generated certificates
+### Instructors
+- Create and edit courses, curriculum and pricing; upload media to Cloudinary
+- Email notification on every new enrollment
 
-### 3. AI Course Assistant
-- Ask questions related to lectures and course concepts
-- Use keyword-based retrieval and similarity matching to answer queries
-- Generate quiz questions and course-specific responses
-- Simulate an intelligent educational assistant experience
+### Admins
+- Overview of users, revenue and enrollments; manage user roles
+- First admin created with `npm run make-admin -- you@example.com`
 
-### 4. Certificate and Verification System
-- Auto-generate completion certificates after course completion
-- Store certificate metadata in MongoDB
-- Provide certificate verification page using certificate IDs
-- Download certificate as image for sharing
-
-### 5. Placement and Hiring Support
-- Course completion and assessment-based eligibility checks
-- Recruiter / job application workflow
-- Verified certificate tracking for job opportunities
-- LinkedIn/Naukri-related job board integration pattern
-
-### 6. Communication and Engagement
-- WhatsApp notification support for enrollment and certificate events
-- Instructor and student engagement flows
-- Alerts and notifications throughout the learning journey
-
-### 7. Search and Discovery
-- Elasticsearch-powered course search and advanced filtering
-- MongoDB fallback support if search service is unavailable
-- Faster content discovery for students
-
-### 8. Security and Authentication
-- JWT-based authentication
-- Google sign-in support
-- Password hashing with bcrypt
-- Two-factor authentication setup using Time-based OTP
-- Role-based protected routes
+### Platform
+- JWT access + refresh tokens, Google sign-in, TOTP two-factor authentication
+- Welcome, receipt, sale and certificate emails through a BullMQ queue
+- Elasticsearch search with MongoDB fallback; Redis caching
+- WhatsApp notifications with an AI auto-reply
+- Job board with certificate-based eligibility
 
 ---
 
 ## Tech Stack
 
-### Frontend
-- React.js
-- Vite
-- JavaScript
-- Tailwind CSS
-- React Router DOM
-- Framer Motion
-- Radix UI components
-- Axios
-- React Player
-
-### Backend
-- Node.js
-- Express.js
-- Mongoose
-- MongoDB
-
-### Search and Data Infrastructure
-- Elasticsearch
-- Redis
-- BullMQ
-
-### Authentication and Security
-- JWT
-- bcryptjs
-- Google OAuth
-- Speakeasy (2FA)
-
-### External Integrations
-- PayPal SDK
-- Cloudinary
-- WhatsApp-based notifications
-
-### DevOps / Environment
-- Docker
-- Docker Compose
-- Nodemon
-- ESLint
-
----
-
-## Project Architecture
-
-The system follows a modular full-stack architecture:
-
-- Client app handles all user-facing interfaces and student/instructor flows
-- Server exposes REST APIs for authentication, course management, payments, certificates, jobs, and AI features
-- MongoDB stores core application data such as users, courses, orders, progress, stocks, and certificates
-- Elasticsearch indexes course metadata for fast search and filtering
-- Redis supports background processing and job queuing
-- Cloudinary stores uploaded media assets like course thumbnails and lecture videos
+| Area | Technologies |
+|---|---|
+| Frontend | React, Vite, Tailwind CSS, Radix UI, React Router, react-markdown, Vitest |
+| Backend | Node.js, Express, MongoDB, Mongoose, Jest, Supertest |
+| AI / LLM | Ollama, Qwen2.5-Coder 7B, nomic-embed-text, OpenAI SDK (OpenAI-compatible API), Server-Sent Events |
+| Search & RAG | Elasticsearch 8 (`dense_vector`, kNN, BM25), Redis |
+| LLMOps | Labelled eval dataset, retrieval metrics, LLM-as-judge, GitHub Actions quality gate |
+| Jobs & email | BullMQ, Nodemailer |
+| Payments | Stripe Checkout, PayPal |
+| Auth & security | JWT, bcrypt, Google OAuth, Speakeasy (2FA), helmet, rate limiting |
+| DevOps | Docker, Docker Compose, nginx, GitHub Actions |
 
 ---
 
 ## Folder Structure
 
 ```bash
- elearning/
-├── client/                  # React frontend
-│   ├── src/
-│   ├── public/
-│   ├── package.json
-│   └── vite.config.js
-│
-├── server/                  # Node.js backend
-│   ├── controllers/
-│   ├── routes/
-│   ├── models/
+elearning/
+├── .github/workflows/
+│   └── rag-eval.yml          # RAG quality gate (retrieval evaluation in CI)
+├── client/                   # React frontend (Vite)
+│   └── src/
+│       ├── components/       # incl. AICourseAssistantWidget, catalog filters, admin views
+│       ├── pages/            # student, instructor and admin pages
+│       └── lib/              # catalog URL params, category styles
+├── server/                   # Express API
+│   ├── controllers/          # incl. ai-controller (chat, quiz, smart search)
 │   ├── helpers/
-│   ├── tests/
-│   ├── server.js
-│   └── package.json
-│
-├── docker-compose.yml      # Docker services for MongoDB, Redis, Elasticsearch
-├── README.md
-└── package.json (if present in root setup)
+│   │   ├── llm.js            # OpenAI-compatible client (Ollama / Groq / OpenAI)
+│   │   ├── rag.js            # chunking, vector search, relevance threshold
+│   │   └── tutor.js          # prompt builder shared by chat and evals
+│   ├── rag-docs/<courseId>/  # lecture notes used by RAG
+│   ├── eval/                 # dataset + evaluation reports
+│   ├── scripts/              # create-rag-index, ingest-rag, eval-rag, eval-answers, make-admin
+│   └── tests/
+└── docker-compose.yml        # Redis, Elasticsearch, server, client
 ```
-
----
-
-## Key Functional Modules
-
-### Authentication & User Management
-- User registration and login
-- Role-based accounts: instructor, student, admin-like usage patterns
-- Google login support
-- 2FA setup and verification
-
-### Course Management
-- Add course with title, subtitle, category, level, pricing, and curriculum
-- Media upload support
-- Publish status and lecture structure management
-
-### Purchase & Payment Flow
-- Create order
-- Pay via PayPal sandbox or fallback flow
-- Finalize and confirm order
-- Update student course ownership
-
-### Learning Experience
-- Student dashboard
-- Course detail pages
-- Lecture progression tracking
-- Certificate unlocking upon completion
-
-### AI Intelligence Layer
-- Semantic-style search using pseudo embeddings and similarity matching
-- Quiz generation and conceptual Q&A
-- Course-specific knowledge retrieval experience
-
-### Job & Placement Flow
-- List job postings
-- Verify eligibility using certificate or assessment status
-- Apply to jobs with learner identity and certificate proof
 
 ---
 
 ## Environment Variables
 
-Create environment variables in the backend as needed:
+Copy `server/.env.example` to `server/.env` and fill in what you use. Main groups:
 
 ```bash
+# Core
 PORT=5001
 MONGO_URI=mongodb://127.0.0.1:27017/elearning
 CLIENT_URL=http://localhost:5173
-JWT_SECRET=your_jwt_secret
-GOOGLE_CLIENT_ID=your_google_client_id
-PAYPAL_CLIENT_ID=your_paypal_client_id
-PAYPAL_SECRET_ID=your_paypal_secret_id
+JWT_SECRET=...
+JWT_REFRESH_SECRET=...
+
+# Search and queues
+ELASTICSEARCH_NODE=http://localhost:9200
 REDIS_HOST=localhost
 REDIS_PORT=6379
-ELASTICSEARCH_NODE=http://localhost:9200
+
+# AI tutor (any OpenAI-compatible API)
+LLM_BASE_URL=http://localhost:11434/v1   # Ollama; from Docker use http://host.docker.internal:11434/v1
+LLM_API_KEY=ollama
+LLM_MODEL=qwen2.5-coder:7b
+LLM_EMBED_MODEL=nomic-embed-text
+
+# Payments (empty = demo mode)
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+PAYPAL_CLIENT_ID=
+PAYPAL_SECRET_ID=
+
+# Email (empty = logged to the console)
+SMTP_HOST=
+SMTP_USER=
+SMTP_PASS=
+MAIL_FROM=
 ```
 
-For the client, configure the API base URL and frontend environment as needed if separate env files are used.
+Never commit `.env` files; they are git-ignored.
 
 ---
 
-## Setup & Run Instructions
-
-### 1. Clone the project
+## Setup and Run
 
 ```bash
-git clone <repository-url>
-cd elearning
-```
+# 1. Install
+git clone <repository-url> && cd elearning
+cd server && npm install && cd ../client && npm install && cd ..
 
-### 2. Install frontend dependencies
+# 2. Infrastructure (Redis + Elasticsearch)
+docker compose up -d redis elasticsearch
 
-```bash
-cd client
-npm install
-```
+# 3. Local AI models (install Ollama from ollama.com first)
+ollama pull qwen2.5-coder:7b
+ollama pull nomic-embed-text
 
-### 3. Install backend dependencies
-
-```bash
-cd ../server
-npm install
-```
-
-### 4. Start infrastructure with Docker
-
-From the root directory:
-
-```bash
-docker-compose up -d
-```
-
-This starts:
-- MongoDB
-- Redis
-- Elasticsearch
-
-### 5. Start the backend server
-
-```bash
+# 4. Build the RAG index from the course notes
 cd server
-npm run dev
+npm run rag:index
+npm run rag:ingest
+
+# 5. Run the app
+npm run dev                    # API on http://localhost:5001
+cd ../client && npm run dev    # app on http://localhost:5173
 ```
 
-### 6. Start the frontend app
+To run everything in containers instead: `docker compose up -d --build` (app on http://localhost:8080).
+
+### Tests and evaluation
 
 ```bash
-cd client
-npm run dev
+cd server && npm test              # API tests (Jest)
+cd client && npx vitest run        # UI tests (Vitest)
+cd server && npm run eval:retrieval   # RAG retrieval metrics (fast)
+cd server && npm run eval:answers     # answer quality with LLM-as-judge (slow on CPU)
 ```
-
-### 7. Open the app
-
-```bash
-http://localhost:5173
-```
-
----
-
-## Docker Setup
-
-The project includes Docker Compose configuration to manage core services:
-
-- MongoDB for application data
-- Redis for background processing / queue support
-- Elasticsearch for course indexing and search
-
-This makes the project easy to run locally and demonstrates deployment-friendly architecture.
-
----
-
-## Resume-Friendly Project Summary
-
-### Professional Summary Version
-
-Developed a full-stack e-learning platform called Elearn Adda that supports instructor course management, student learning journeys, online enrollment, certificate issuance, AI-powered learning assistance, and job-placement workflows. Built the application using React, Tailwind CSS, Node.js, Express, MongoDB, Elasticsearch, and Docker. Integrated PayPal payments, Google authentication, JWT-based authorization, 2FA support, Cloudinary media uploads, and WhatsApp notifications to create a production-inspired learning ecosystem.
-
-### Skills Demonstrated
-- Full-Stack Web Development
-- React.js + Vite + Tailwind CSS
-- Node.js + Express.js
-- MongoDB + Mongoose
-- Elasticsearch + Search Optimization
-- Authentication and Security
-- REST API Development
-- Payment Integration
-- Cloud Storage Integration
-- AI-Assisted User Experience
-- Docker and Local Deployment
 
 ---
 
 ## Challenges Solved
 
-- Designed role-based access for instructors and students
-- Built secure online purchase flow for digital learning products
-- Implemented progress tracking across course lectures
-- Added certificate automation based on successful completion
-- Enhanced search with Elasticsearch while maintaining MongoDB fallback logic
-- Managed infrastructure dependencies in a local and containerized environment
+- **Grounded answers without hallucinated grounding** — vector search always returns results, so a tuned relevance threshold decides in code when notes are relevant; tuned from 0.82 to 0.80 with an evaluation sweep.
+- **One source of truth for prompts** — chat and evaluations share the same prompt builder, so evaluations test production behaviour.
+- **Streaming reliability** — SSE messages split across network chunks were silently dropped; fixed with a buffered parser.
+- **Docker networking to a host model** — containers reach Ollama through `host.docker.internal`, with `host-gateway` for Linux.
+- **Search correctness** — Elasticsearch results were capped at 10 and sort was ignored; fixed, with disjunctive facet counts.
+- **Privacy** — the public course list exposed enrolled students' names and emails; now it returns only a count.
+- **Payment safety** — Stripe webhooks are verified against the raw body and order finalization is idempotent.
 
 ---
 
-## Learning Outcomes
+## Resume Summary
 
-This project strengthened expertise in:
+Built a full-stack e-learning platform (React, Node.js, Express, MongoDB, Docker) with an **AI tutor using retrieval-augmented generation**: lecture notes are chunked, embedded with nomic-embed-text and stored as dense vectors in **Elasticsearch**; questions run a course-filtered **kNN search** and a self-hosted LLM (**Ollama, Qwen2.5-Coder**) answers from the retrieved notes, streamed over SSE. Added an **LLM evaluation suite** (labelled dataset, hit rate / MRR / coverage accuracy, LLM-as-judge) running as a **GitHub Actions quality gate**, which drove a threshold change that raised coverage accuracy from 82% to 91%. Also integrated Stripe and PayPal payments, a faceted catalog, an admin dashboard, queued email notifications and 2FA.
 
-- Full-stack product development from concept to deployment
-- Architecture planning for multi-role web products
-- Data modeling and application workflow design
-- Integration of third-party services and APIs
-- Building user-centric learning platforms with strong UX
-- Delivering a complete product experience rather than isolated frontend/backend modules
+**Skills:** RAG, vector search, embeddings, prompt engineering, LLM evaluation, LLM-as-judge, CI quality gates, React, Node.js, Express, MongoDB, Elasticsearch, Redis, BullMQ, Stripe, Docker, GitHub Actions.
 
 ---
 
-## Optional Enhancement Ideas
+## Roadmap
 
-If you want to take this project further for portfolio or job interviews, consider adding:
-
-- Admin dashboard with insights and analytics
-- Real AI/LLM integration using OpenAI or Azure OpenAI
-- Email notification service
-- Stripe payment support as a second payment gateway
-- Unit and integration testing coverage
-- CI/CD pipeline setup
-- Cloud deployment on AWS, Azure, or Vercel + Render
-
----
-
-## Final Note
-
-This project is ideal for demonstrating hands-on experience in building a complex, real-world product with multiple user roles, business workflows, and integrated technologies. It communicates strong product-thinking, backend logic, and frontend implementation—making it highly valuable for a resume and interview discussion.
+- **LLM observability** — trace each AI call (latency, tokens, retrieval scores) with Langfuse or Prometheus + Grafana
+- **User feedback loop** — 👍/👎 on answers, with poor answers added to the evaluation set
+- **Semantic cache** in Redis for repeated questions
+- **Source citations** under answers ("Based on: Lecture 2")
+- **Lecture notes in the course builder** with automatic re-ingestion, and Whisper transcripts from videos
+- **Cloud deployment** on Kubernetes (EKS), with a hosted model provider for fast inference
