@@ -1,0 +1,156 @@
+[
+  {
+    "id": "mern-errors-async",
+    "question": "How should I handle errors in async Express controllers?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["wrap async code in try/catch", "central error-handling middleware with (err, req, res, next)", "return a consistent JSON error shape"]
+  },
+  {
+    "id": "mern-404",
+    "question": "Which status code should I return when a resource doesn't exist?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["404 Not Found"]
+  },
+  {
+    "id": "mern-headers-sent",
+    "question": "Why do I get 'Cannot set headers after they are sent'?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["two responses sent for one request", "return after res.json inside a condition"]
+  },
+  {
+    "id": "mern-put-patch",
+    "question": "What is the difference between PUT and PATCH?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["PUT replaces the whole resource", "PATCH updates part of it"]
+  },
+  {
+    "id": "mern-401-403",
+    "question": "My user is logged in but still can't access a page. Which status code fits?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["403 Forbidden", "401 is for missing or invalid login"]
+  },
+  {
+    "id": "mern-req-body-undefined",
+    "question": "Why is req.body undefined in my Express route?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["express.json() middleware is missing"]
+  },
+  {
+    "id": "mern-route-naming",
+    "question": "Should my endpoint be /getCourse?id=5 or something else?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["use nouns in paths like /courses/5", "the HTTP method expresses the action"]
+  },
+  {
+    "id": "mern-cors",
+    "question": "Why does the browser block requests from my React app to my API?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "introduction to mern architecture",
+    "keyPoints": ["CORS", "different origins such as localhost:5173 and localhost:5001", "the server must allow the origin"]
+  },
+  {
+    "id": "mern-letters",
+    "question": "What does each letter in MERN stand for?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "introduction to mern architecture",
+    "keyPoints": ["MongoDB", "Express", "React", "Node.js"]
+  },
+  {
+    "id": "mern-secrets",
+    "question": "Where should I store API keys in a MERN app?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "introduction to mern architecture",
+    "keyPoints": ["in the server's .env file", "never in frontend code because it is public"]
+  },
+  {
+    "id": "mern-request-flow",
+    "question": "What happens step by step when a user clicks Buy in a MERN app?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "introduction to mern architecture",
+    "keyPoints": ["React sends an HTTP request with a JWT", "Express middleware verifies the token", "controller uses Mongoose and MongoDB", "JSON response updates React state"]
+  },
+  {
+    "id": "react-laggy-input",
+    "question": "How do I keep typing responsive while filtering a big list?",
+    "courseId": "6ab4b90496c7329cc87966a7",
+    "expectedLecture": "react 18 concurrent rendering",
+    "keyPoints": ["useTransition or useDeferredValue", "mark the list update as non-urgent", "the input update stays urgent"]
+  },
+  {
+    "id": "react-transition-vs-deferred",
+    "question": "What is the difference between useTransition and useDeferredValue?",
+    "courseId": "6ab4b90496c7329cc87966a7",
+    "expectedLecture": "react 18 concurrent rendering",
+    "keyPoints": ["useTransition wraps a state update you set", "useDeferredValue is for a value you receive, such as a prop"]
+  },
+  {
+    "id": "react-batching",
+    "question": "Does React 18 re-render once per setState inside a setTimeout?",
+    "courseId": "6ab4b90496c7329cc87966a7",
+    "expectedLecture": "react 18 concurrent rendering",
+    "keyPoints": ["automatic batching", "multiple updates become one re-render, including in timeouts and promises"]
+  },
+  {
+    "id": "python-default-arg",
+    "question": "Why is a list a bad default argument in a Python function?",
+    "courseId": "6ab4b90496c7329cc87966a5",
+    "expectedLecture": "python fundamentals for data science",
+    "keyPoints": ["the same list is shared between calls", "use None and create the list inside the function"]
+  },
+  {
+    "id": "python-dedupe",
+    "question": "How do I remove duplicates from a list?",
+    "courseId": "6ab4b90496c7329cc87966a5",
+    "expectedLecture": "python fundamentals for data science",
+    "keyPoints": ["convert it to a set"]
+  },
+  {
+    "id": "python-loops-pandas",
+    "question": "My pandas code loops over every row and it is slow. What should I do?",
+    "courseId": "6ab4b90496c7329cc87966a5",
+    "expectedLecture": "python fundamentals for data science",
+    "keyPoints": ["use column (vectorized) operations instead of Python loops"]
+  },
+  {
+    "id": "neg-aws",
+    "question": "How do I deploy my app to AWS?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+  {
+    "id": "neg-k8s",
+    "question": "How do I set up Kubernetes autoscaling?",
+    "courseId": "6ab4b90496c7329cc87966a7",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+  {
+    "id": "neg-pizza",
+    "question": "What is the best pizza topping?",
+    "courseId": "6ab4b90496c7329cc87966a5",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+  {
+    "id": "neg-wrong-course",
+    "question": "What is the difference between useTransition and useDeferredValue?",
+    "courseId": "6ab4b90496c7329cc87966a5",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+  {
+    "id": "neg-graphql",
+    "question": "How do I write a GraphQL resolver with Apollo Server?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": null,
+    "keyPoints": []
+  }
+]

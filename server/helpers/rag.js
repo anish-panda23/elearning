@@ -3,6 +3,10 @@ const { esClient } = require("./elasticsearch");
 const { client: llm, EMBED_MODEL } = require("./llm");
 const CHUNK_WORDS = 150; // big enough for a complete idea, small enough for one clear meaning
 const OVERLAP_WORDS = 30; // each chunk repeats the end of the previous one, so ideas aren't cut in half
+// Best chunk must score at least this to count as "the notes cover the question".
+// Single source of truth: used by the tutor and by the evaluation scripts.
+// Tuned with scripts/eval-rag.js: 0.82 → 82% coverage accuracy, 0.80 → 91% (best; one error each way).
+const MIN_RELEVANCE_SCORE = Number(process.env.RAG_MIN_SCORE) || 0.8;
 
 function chunkText(text) {
   const words = text.split(/\s+/).filter(Boolean);
@@ -46,4 +50,4 @@ async function searchChunks(question, courseId, k = 4) {
   }));
 }
 
-module.exports = { chunkText, searchChunks, CHUNK_WORDS, OVERLAP_WORDS };
+module.exports = { chunkText, searchChunks, CHUNK_WORDS, OVERLAP_WORDS, MIN_RELEVANCE_SCORE };

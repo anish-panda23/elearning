@@ -8,7 +8,11 @@
     "test:coverage": "jest --runInBand --coverage",
     "start": "node server.js",
     "dev": "nodemon server.js",
-    "make-admin": "node scripts/make-admin.js"
+    "make-admin": "node scripts/make-admin.js",
+    "rag:index": "node scripts/create-rag-index.js",
+    "rag:ingest": "node scripts/ingest-rag.js",
+    "eval:retrieval": "node scripts/eval-rag.js",
+    "eval:answers": "node scripts/eval-answers.js"
   },
   "keywords": [],
   "author": "",

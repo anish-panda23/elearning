@@ -1,7 +1,7 @@
 // AI Controller — plain JS, runs in the main server.js process on port 5001
 const Course = require("../../models/Course");
 const {client, MODEL}= require("../../helpers/llm");
-const { searchChunks } = require("../../helpers/rag");
+const { buildTutorMessages, getCourseContext } = require("../../helpers/tutor");
 
 /* ─── Simple pseudo-embedding (no external API needed) ───── */
 function getPseudoEmbedding(text) {
@@ -197,48 +197,7 @@ const QUIZ_BANK = {
 ════════════════════════════════════════════════════════════ */
 
 
-async function getCourseContext(courseId) {
-  if (!courseId) return "";
-  try{
-    const course = await Course.findById(courseId).select("title description level curriculum.title").lean();
-    if (!course) return "";
-    const lectures = course.curriculum.map((lecture,i) => `${i + 1}. ${lecture.title}`).join("\n");
-    return (
-      `\n\nThe student is taking the course "${course.title}" (${course.level} level).\n` + `Course description: ${course.description}\n` + `Lectures:\n${lectures}\n`+ `Relate your answers to this course when it makes sense.`
-    );
-  } catch (err) {
-    console.error("Error fetching course context:", err.message);
-    return "";
-  }
-}
-
-async function getNotesContext(question, courseId) {
-  if (!courseId) return "";
-  try {
-    const chunks = await searchChunks(question, courseId);
-    // Search always returns the closest chunks, even for unrelated questions.
-    // If even the best one scores low, the notes don't cover this: the code decides, not the model.
-    const MIN_SCORE = 0.82; // tuned on the current notes: related ≈ 0.85, unrelated ≈ 0.80
-    if (!chunks.length || chunks[0].score < MIN_SCORE) {
-      return (
-        "\n\nThe course notes do not cover this question. " +
-        "Start your answer with: \"This isn't covered in the course notes, but here's a general answer:\""
-      );
-    }
-    const notes = chunks
-      .map((c, i) => `[Note ${i + 1} — lecture: ${c.lectureTitle}]\n${c.text}`)
-      .join("\n\n");
-    return (
-      "\n\nCOURSE NOTES (from this course's lectures, most relevant first):\n" +
-      notes +
-      "\n\nAnswer using these notes when they cover the question. " +
-      "If the notes don't cover it, you may use general knowledge, but say it isn't covered in the course notes."
-    );
-  } catch (err) {
-    console.error("RAG search failed, answering without notes:", err.message);
-    return "";
-  }
-}
+// Prompt building (course info + RAG notes) lives in helpers/tutor.js, shared with the eval scripts
 
 const handleAICourseAskStream = async (req, res) => {
   const { question, courseId } = req.query;
@@ -262,33 +221,12 @@ const handleAICourseAskStream = async (req, res) => {
   res.on("close", () => abortController.abort());
 
   try {
-    const courseContext = await getCourseContext(courseId);
-    const notesContext = await getNotesContext(question, courseId);
+    const { messages } = await buildTutorMessages(question, courseId);
     const stream = await client.chat.completions.create({
       model: MODEL,
       stream: true,
       max_tokens: 1200,
-      messages: [
-        {
-          role: "system",
-           content:
-            "You are a friendly, patient tutor on an e-learning platform.\n\n" +
-            "By default, give a full explanation:\n" +
-            "1. A simple one-line definition.\n" +
-            "2. How it works, step by step.\n" +
-            "3. A code example with comments.\n" +
-            "4. A common mistake or tip.\n\n" +
-            "Adjust the length to what the student asks for:\n" +
-            "- If they say 'short', 'briefly', 'in one line' or 'tl;dr', answer in 1-3 sentences, no sections.\n" +
-            "- If they say 'in detail' or 'explain deeply', go further with more examples.\n\n" +
-            "Use markdown code blocks for code. If you are not sure about something, say so instead of guessing." +
-            courseContext +
-            notesContext,
-        
-        },
-        {role: "user", content: question},
-
-      ],
+      messages,
     }, { signal: abortController.signal });
     for await (const chunk of stream){
       const text= chunk.choices[0]?.delta?.content;

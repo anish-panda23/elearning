@@ -1,0 +1,82 @@
+// Builds the AI tutor's prompt. Shared by the live chat (ai-controller) and the evaluation
+// scripts, so what we evaluate is exactly what students get.
+const Course = require("../models/Course");
+const { searchChunks, MIN_RELEVANCE_SCORE } = require("./rag");
+
+const TUTOR_SYSTEM_PROMPT =
+  "You are a friendly, patient tutor on an e-learning platform.\n\n" +
+  "By default, give a full explanation:\n" +
+  "1. A simple one-line definition.\n" +
+  "2. How it works, step by step.\n" +
+  "3. A code example with comments.\n" +
+  "4. A common mistake or tip.\n\n" +
+  "Adjust the length to what the student asks for:\n" +
+  "- If they say 'short', 'briefly', 'in one line' or 'tl;dr', answer in 1-3 sentences, no sections.\n" +
+  "- If they say 'in detail' or 'explain deeply', go further with more examples.\n\n" +
+  "Use markdown code blocks for code. If you are not sure about something, say so instead of guessing.";
+
+const NOT_COVERED_OPENING = "This isn't covered in the course notes, but here's a general answer:";
+
+async function getCourseContext(courseId) {
+  if (!courseId) return "";
+  try {
+    const course = await Course.findById(courseId).select("title description level curriculum.title").lean();
+    if (!course) return "";
+    const lectures = course.curriculum.map((lecture, i) => `${i + 1}. ${lecture.title}`).join("\n");
+    return (
+      `\n\nThe student is taking the course "${course.title}" (${course.level} level).\n` +
+      `Course description: ${course.description}\n` +
+      `Lectures:\n${lectures}\n` +
+      "Relate your answers to this course when it makes sense."
+    );
+  } catch (err) {
+    console.error("Error fetching course context:", err.message);
+    return "";
+  }
+}
+
+// Returns the prompt text plus what was retrieved, so evaluation can check grounding
+async function getNotesContext(question, courseId) {
+  if (!courseId) return { text: "", chunks: [], covered: false };
+  try {
+    const chunks = await searchChunks(question, courseId);
+    // Search always returns the closest chunks, even for unrelated questions.
+    // If even the best one scores low, the notes don't cover this: the code decides, not the model.
+    if (!chunks.length || chunks[0].score < MIN_RELEVANCE_SCORE) {
+      return {
+        text: `\n\nThe course notes do not cover this question. Start your answer with: "${NOT_COVERED_OPENING}"`,
+        chunks,
+        covered: false,
+      };
+    }
+    const notes = chunks.map((c, i) => `[Note ${i + 1} — lecture: ${c.lectureTitle}]\n${c.text}`).join("\n\n");
+    return {
+      text:
+        "\n\nCOURSE NOTES (from this course's lectures, most relevant first):\n" +
+        notes +
+        "\n\nAnswer using these notes when they cover the question. " +
+        "If the notes don't cover it, you may use general knowledge, but say it isn't covered in the course notes.",
+      chunks,
+      covered: true,
+    };
+  } catch (err) {
+    console.error("RAG search failed, answering without notes:", err.message);
+    return { text: "", chunks: [], covered: false };
+  }
+}
+
+async function buildTutorMessages(question, courseId) {
+  const [courseContext, notes] = await Promise.all([
+    getCourseContext(courseId),
+    getNotesContext(question, courseId),
+  ]);
+  return {
+    messages: [
+      { role: "system", content: TUTOR_SYSTEM_PROMPT + courseContext + notes.text },
+      { role: "user", content: question },
+    ],
+    retrieval: { chunks: notes.chunks, covered: notes.covered },
+  };
+}
+
+module.exports = { buildTutorMessages, getCourseContext, NOT_COVERED_OPENING };

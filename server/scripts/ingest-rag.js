@@ -5,7 +5,7 @@ const { Client }= require("@elastic/elasticsearch");
 const { client: llm,EMBED_MODEL }= require("../helpers/llm");
 const { chunkText } = require("../helpers/rag");
 
-const es = new Client({ node: "http://localhost:9200"});
+const es = new Client({ node: process.env.ELASTICSEARCH_NODE || "http://localhost:9200" });
 const INDEX = "course_chunks";
 const DOCS_DIR = path.join(__dirname, "../rag-docs");
 

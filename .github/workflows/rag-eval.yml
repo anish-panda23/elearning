@@ -1,0 +1,97 @@
+# RAG quality gate: rebuilds the vector index from the course notes and runs the
+# retrieval evaluation. Fails the check if hit rate, MRR or coverage accuracy
+# drop below the targets in server/scripts/eval-rag.js.
+name: RAG eval
+
+on:
+  pull_request:
+    paths:
+      - "server/helpers/rag.js"
+      - "server/helpers/tutor.js"
+      - "server/helpers/llm.js"
+      - "server/rag-docs/**"
+      - "server/eval/**"
+      - "server/scripts/eval-rag.js"
+      - "server/scripts/ingest-rag.js"
+      - "server/scripts/create-rag-index.js"
+      - ".github/workflows/rag-eval.yml"
+  push:
+    branches: [master]
+    paths:
+      - "server/helpers/rag.js"
+      - "server/helpers/tutor.js"
+      - "server/helpers/llm.js"
+      - "server/rag-docs/**"
+      - "server/eval/**"
+      - "server/scripts/eval-rag.js"
+      - "server/scripts/ingest-rag.js"
+      - "server/scripts/create-rag-index.js"
+      - ".github/workflows/rag-eval.yml"
+  workflow_dispatch:
+
+jobs:
+  retrieval-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      elasticsearch:
+        image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
+        env:
+          discovery.type: single-node
+          xpack.security.enabled: "false"
+          ES_JAVA_OPTS: -Xms512m -Xmx512m
+        ports:
+          - 9200:9200
+        options: >-
+          --health-cmd "curl -s http://localhost:9200/_cluster/health || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+      ollama:
+        image: ollama/ollama:latest
+        ports:
+          - 11434:11434
+
+    env:
+      ELASTICSEARCH_NODE: http://localhost:9200
+      LLM_BASE_URL: http://localhost:11434/v1
+      LLM_API_KEY: ollama
+      LLM_EMBED_MODEL: nomic-embed-text
+
+    defaults:
+      run:
+        working-directory: server
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Only the small embedding model is needed: retrieval eval never calls the chat model
+      - name: Pull embedding model
+        run: |
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
+          curl -sf http://localhost:11434/api/pull -d '{"name":"nomic-embed-text","stream":false}'
+
+      - name: Build the vector index from the course notes
+        run: |
+          node scripts/create-rag-index.js
+          node scripts/ingest-rag.js
+
+      - name: Run retrieval evaluation (quality gate)
+        run: node scripts/eval-rag.js
+
+      - name: Upload evaluation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rag-eval-report
+          path: server/eval/reports/retrieval-latest.json
