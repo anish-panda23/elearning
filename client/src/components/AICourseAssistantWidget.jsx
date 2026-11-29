@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Sparkles, Send, Brain, X, RotateCcw, Mic, MicOff, Trash2, Download } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import ReactMarkdown from "react-markdown";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:5001").replace(/\/$/, "");
 const AI_BASE = `${API_BASE}/ai`;
@@ -106,11 +107,14 @@ function ChatTab({ courseId }) {
       );
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
+      let buffer = ""; // holds an unfinished message until the rest arrives
 
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
-        const lines = decoder.decode(value).split("\n\n");
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n\n");
+        buffer = lines.pop(); // last piece may be incomplete: keep it for the next chunk
         for (const line of lines) {
           if (line.startsWith("data: ")) {
             try {
@@ -154,7 +158,8 @@ function ChatTab({ courseId }) {
           <div key={i} className={`ai-message ai-message--${m.role}`}>
             {m.role === "assistant" && <span className="ai-avatar">✦</span>}
             <div className="ai-bubble">
-              {m.text}
+              {/* The model writes markdown (### headings, **bold**, ```code```); render it, but keep the student's own text plain */}
+              {m.role === "assistant" ? <ReactMarkdown>{m.text}</ReactMarkdown> : m.text}
               {isStreaming && i === messages.length - 1 && m.role === "assistant" && (
                 <span className="ai-cursor" />
               )}
@@ -503,7 +508,33 @@ const widgetCSS = `
     border: 1px solid rgba(255,255,255,0.08);
     color: #e2e8f0;
     border-radius: 4px 14px 14px 14px;
+    white-space: normal; /* markdown handles its own line breaks */
   }
+  /* Markdown inside assistant answers */
+  .ai-message--assistant .ai-bubble > *:first-child { margin-top: 0; }
+  .ai-message--assistant .ai-bubble > *:last-child { margin-bottom: 0; }
+  .ai-message--assistant .ai-bubble p { margin: 0 0 0.6em; }
+  .ai-message--assistant .ai-bubble h1,
+  .ai-message--assistant .ai-bubble h2,
+  .ai-message--assistant .ai-bubble h3,
+  .ai-message--assistant .ai-bubble h4 {
+    font-size: 0.85rem; font-weight: 700; color: #fff; margin: 0.9em 0 0.35em;
+  }
+  .ai-message--assistant .ai-bubble ul,
+  .ai-message--assistant .ai-bubble ol { margin: 0 0 0.6em; padding-left: 1.2em; }
+  .ai-message--assistant .ai-bubble ul { list-style: disc; }
+  .ai-message--assistant .ai-bubble ol { list-style: decimal; }
+  .ai-message--assistant .ai-bubble li { margin: 0.15em 0; }
+  .ai-message--assistant .ai-bubble strong { color: #fff; font-weight: 700; }
+  .ai-message--assistant .ai-bubble code {
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.75rem;
+    background: rgba(0,0,0,0.35); padding: 1px 5px; border-radius: 4px;
+  }
+  .ai-message--assistant .ai-bubble pre {
+    background: rgba(0,0,0,0.45); border-radius: 8px; padding: 8px 10px;
+    margin: 0.4em 0 0.7em; overflow-x: auto; white-space: pre;
+  }
+  .ai-message--assistant .ai-bubble pre code { background: none; padding: 0; }
   .ai-message--user .ai-bubble {
     background: linear-gradient(135deg, #7c3aed, #4f46e5);
     color: #fff;

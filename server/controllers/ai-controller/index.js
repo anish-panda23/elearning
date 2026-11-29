@@ -1,5 +1,7 @@
 // AI Controller — plain JS, runs in the main server.js process on port 5001
 const Course = require("../../models/Course");
+const {client, MODEL}= require("../../helpers/llm");
+const { searchChunks } = require("../../helpers/rag");
 
 /* ─── Simple pseudo-embedding (no external API needed) ───── */
 function getPseudoEmbedding(text) {
@@ -193,6 +195,51 @@ const QUIZ_BANK = {
 /* ════════════════════════════════════════════════════════════
    1.  SSE Streaming AI Q&A (RAG)
 ════════════════════════════════════════════════════════════ */
+
+
+async function getCourseContext(courseId) {
+  if (!courseId) return "";
+  try{
+    const course = await Course.findById(courseId).select("title description level curriculum.title").lean();
+    if (!course) return "";
+    const lectures = course.curriculum.map((lecture,i) => `${i + 1}. ${lecture.title}`).join("\n");
+    return (
+      `\n\nThe student is taking the course "${course.title}" (${course.level} level).\n` + `Course description: ${course.description}\n` + `Lectures:\n${lectures}\n`+ `Relate your answers to this course when it makes sense.`
+    );
+  } catch (err) {
+    console.error("Error fetching course context:", err.message);
+    return "";
+  }
+}
+
+async function getNotesContext(question, courseId) {
+  if (!courseId) return "";
+  try {
+    const chunks = await searchChunks(question, courseId);
+    // Search always returns the closest chunks, even for unrelated questions.
+    // If even the best one scores low, the notes don't cover this: the code decides, not the model.
+    const MIN_SCORE = 0.82; // tuned on the current notes: related ≈ 0.85, unrelated ≈ 0.80
+    if (!chunks.length || chunks[0].score < MIN_SCORE) {
+      return (
+        "\n\nThe course notes do not cover this question. " +
+        "Start your answer with: \"This isn't covered in the course notes, but here's a general answer:\""
+      );
+    }
+    const notes = chunks
+      .map((c, i) => `[Note ${i + 1} — lecture: ${c.lectureTitle}]\n${c.text}`)
+      .join("\n\n");
+    return (
+      "\n\nCOURSE NOTES (from this course's lectures, most relevant first):\n" +
+      notes +
+      "\n\nAnswer using these notes when they cover the question. " +
+      "If the notes don't cover it, you may use general knowledge, but say it isn't covered in the course notes."
+    );
+  } catch (err) {
+    console.error("RAG search failed, answering without notes:", err.message);
+    return "";
+  }
+}
+
 const handleAICourseAskStream = async (req, res) => {
   const { question, courseId } = req.query;
 
@@ -206,33 +253,100 @@ const handleAICourseAskStream = async (req, res) => {
   res.setHeader("Connection", "keep-alive");
   res.setHeader("Access-Control-Allow-Origin", process.env.CLIENT_URL || "http://localhost:5173");
 
-  // RAG: find closest knowledge-base doc
-  const queryVec = getPseudoEmbedding(question);
-  const ranked = KNOWLEDGE_BASE.map((doc) => ({
-    ...doc,
-    score: cosineSimilarity(queryVec, doc.embedding),
-  })).sort((a, b) => b.score - a.score);
+  const send = (token , done = false) => {
+    res.write(`data: ${JSON.stringify({token, done})}\n\n`);
+  };
 
-  const top = ranked[0];
+  // Stop generating if the student closes the chat mid-answer
+  const abortController = new AbortController();
+  res.on("close", () => abortController.abort());
 
-  // Build a helpful answer using the matched doc
-  const answer =
-    `📚 Based on "${top.title}":\n\n` +
-    `${top.content}\n\n` +
-    `💡 Regarding your question — "${question}" — ` +
-    `focus on the core concepts above and how they apply to your current lecture. ` +
-    `Feel free to ask follow-up questions for deeper clarification!`;
+  try {
+    const courseContext = await getCourseContext(courseId);
+    const notesContext = await getNotesContext(question, courseId);
+    const stream = await client.chat.completions.create({
+      model: MODEL,
+      stream: true,
+      max_tokens: 1200,
+      messages: [
+        {
+          role: "system",
+           content:
+            "You are a friendly, patient tutor on an e-learning platform.\n\n" +
+            "By default, give a full explanation:\n" +
+            "1. A simple one-line definition.\n" +
+            "2. How it works, step by step.\n" +
+            "3. A code example with comments.\n" +
+            "4. A common mistake or tip.\n\n" +
+            "Adjust the length to what the student asks for:\n" +
+            "- If they say 'short', 'briefly', 'in one line' or 'tl;dr', answer in 1-3 sentences, no sections.\n" +
+            "- If they say 'in detail' or 'explain deeply', go further with more examples.\n\n" +
+            "Use markdown code blocks for code. If you are not sure about something, say so instead of guessing." +
+            courseContext +
+            notesContext,
+        
+        },
+        {role: "user", content: question},
 
-  // Stream token-by-token
-  const words = answer.split(" ");
-  for (let i = 0; i < words.length; i++) {
-    const payload = JSON.stringify({ token: words[i] + " ", done: i === words.length - 1 });
-    res.write(`data: ${payload}\n\n`);
-    await new Promise((r) => setTimeout(r, 45));
+      ],
+    }, { signal: abortController.signal });
+    for await (const chunk of stream){
+      const text= chunk.choices[0]?.delta?.content;
+      if (text) send(text);
+    }
+    send("", true);
+  }catch (err){
+    // Cancelled because the student left: not a real error, nothing to send
+    if (!abortController.signal.aborted) {
+      console.error("AI stream error:", err.message);
+      send(" The AI assistant is unavailable right now. Please try again later.", true);
+    }
   }
-
   res.end();
+  
 };
+
+async function generateQuizWithAI(courseId, lectureTitle) {
+  const courseContext = await getCourseContext(courseId);
+  const response = await client.chat.completions.create({
+    model: MODEL,
+    max_tokens: 1200,
+    temperature: 0.3,
+    response_format: { type: "json_object" },
+    messages:[
+      {
+        role: 'system',
+        content: "You write multiple-choice quiz questions for programming students." +
+                 "Reply with JSON only, in exactly this shape: " +
+                 '{"questions":[{"question":"...",options":["a","b","c","d"],"correctAnswerIndex":0,"explanation":"..."}]}.'+
+                 "Write exactly 3 questions.Ecah has exactly 4 options and one correct answer." +
+                 "correctAnswereIndex is the position of the correct option (0 to 3. Vary which position is correct."
+      },
+      {role: 'user', content: `Generate 3 multiple-choice questions for the lecture "${lectureTitle}" in the course context:\n${courseContext}`},
+    ]
+  });
+  const text = response.choices[0]?.message?.content;
+  const data = JSON.parse(text);
+  const valid = (data.questions || []).filter(
+    (q) =>
+      typeof q.question === "string" &&
+      Array.isArray(q.options) &&
+      q.options.length === 4 &&
+      Number.isInteger(q.correctAnswerIndex) &&
+      q.correctAnswerIndex >= 0 &&
+      q.correctAnswerIndex <= 3
+  );
+
+  if (valid.length < 3) throw new Error("AI returned an invalid quiz");
+
+  return valid.slice(0, 3).map((q, i) => ({
+    id: `ai-${Date.now()}-${i}`,
+    question: q.question,
+    options: q.options,
+    correctAnswerIndex: q.correctAnswerIndex,
+    explanation: q.explanation || "",
+  }));
+}
 
 /* ════════════════════════════════════════════════════════════
    2.  Auto-Generated Quiz (with in-memory cache)
@@ -244,6 +358,14 @@ const handleGenerateQuiz = async (req, res) => {
 
     if (quizCache.has(cacheKey)) {
       return res.json({ success: true, source: "cache", quiz: quizCache.get(cacheKey) });
+    }
+        try {
+      const quiz = await generateQuizWithAI(courseId, lectureTitle);
+      quizCache.set(cacheKey, quiz);
+      setTimeout(() => quizCache.delete(cacheKey), 7200 * 1000);
+      return res.json({ success: true, source: "ai", quiz });
+    } catch (err) {
+      console.error("AI quiz failed, using question bank:", err.message);
     }
 
     // Try to look up course title to pick relevant questions
@@ -275,6 +397,34 @@ const handleGenerateQuiz = async (req, res) => {
     return res.status(500).json({ success: false, message: "Quiz generation failed" });
   }
 };
+async function parseSearchWithAI(queryStr) {
+  const response = await client.chat.completions.create({
+    model: MODEL,
+    max_tokens: 200,
+    temperature: 0,
+    response_format: { type: "json_object" },
+    messages: [
+      {
+        role: "system",
+        content:
+          "Extract course search filters from the user's request. Reply with JSON only, in this shape: " +
+          '{"keywords":["python"],"level":"beginner","maxPrice":20}. ' +
+          'keywords: 1-4 topic words only, never filler like "course", "learn" or "for". ' +
+          'level: "beginner", "intermediate", "advanced" or null. ' +
+          'maxPrice: a number or null. "free" means 0, "cheap" means 20.',
+      },
+      { role: "user", content: queryStr },
+    ],
+  });
+
+  const data = JSON.parse(response.choices[0].message.content);
+
+  return {
+    keywords: Array.isArray(data.keywords) ? data.keywords.filter((k) => typeof k === "string").slice(0, 4) : [],
+    level: ["beginner", "intermediate", "advanced"].includes(data.level) ? data.level : null,
+    maxPrice: typeof data.maxPrice === "number" && data.maxPrice >= 0 ? data.maxPrice : 9999,
+  };
+}
 
 /* ════════════════════════════════════════════════════════════
    3.  Natural-Language Smart Course Search
@@ -303,6 +453,14 @@ const handleSmartCourseSearch = async (req, res) => {
       .split(/\s+/)
       .filter((w) => w.length > 2);
     keywords = topicWords;
+        try {
+      const ai = await parseSearchWithAI(queryStr);
+      maxPrice = ai.maxPrice;
+      level = ai.level;
+      keywords = ai.keywords;
+    } catch (err) {
+      console.error("AI search failed, using rules:", err.message);
+    }
 
     // Build MongoDB query
     const dbQuery = { pricing: { $lte: maxPrice } };

@@ -1,4 +1,7 @@
 const express = require("express");
+const rateLimit = require("express-rate-limit");
+     
+const authenticate = require("../../middleware/auth-middleware");
 const {
   handleAICourseAskStream,
   handleGenerateQuiz,
@@ -6,6 +9,13 @@ const {
 } = require("../../controllers/ai-controller/index");
 
 const router = express.Router();
+router.use(authenticate);
+router.use(rateLimit({
+  windowMs: 60 * 1000,
+  limit: 20,
+  keyGenerator: (req) => String(req.user._id),
+  message:{ success: false, message: "Too many AI requests. Please wait a minute"}
+}))
 
 // GET  /ai/ask-stream?question=...&courseId=...  → SSE streaming RAG answer
 router.get("/ask-stream", handleAICourseAskStream);
