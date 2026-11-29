@@ -184,15 +184,38 @@ export const courseCurriculumInitialFormData = [
   },
 ];
 
+// "relevance" only makes sense while searching; the catalog page hides it otherwise
 export const sortOptions = [
+  { id: "relevance", label: "Best match", searchOnly: true },
+  { id: "popular", label: "Most popular" },
+  { id: "rating", label: "Top rated" },
+  { id: "newest", label: "Newest" },
   { id: "price-lowtohigh", label: "Price: Low to High" },
   { id: "price-hightolow", label: "Price: High to Low" },
   { id: "title-atoz", label: "Title: A to Z" },
   { id: "title-ztoa", label: "Title: Z to A" },
 ];
 
+export const DEFAULT_SORT = "popular";
+
+// Ids must match PRICE_RANGES in the server's course controller
+export const priceOptions = [
+  { id: "free", label: "Free" },
+  { id: "under-20", label: "Under $20" },
+  { id: "20-50", label: "$20 – $50" },
+  { id: "over-50", label: "Over $50" },
+];
+
 export const filterOptions = {
   category: courseCategories,
   level: courseLevelOptions,
+  price: priceOptions,
   primaryLanguage: languageOptions,
+};
+
+export const filterSectionLabels = {
+  category: "Category",
+  level: "Level",
+  price: "Price",
+  primaryLanguage: "Language",
 };

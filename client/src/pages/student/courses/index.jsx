@@ -1,282 +1,257 @@
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { filterOptions, sortOptions } from "@/config";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import CourseCard from "@/components/common/course-card";
+import EmptyState from "@/components/common/empty-state";
+import CatalogFilterPanel from "@/components/student-view/catalog/filter-panel";
+import CatalogFilterBar from "@/components/student-view/catalog/filter-bar";
+import ActiveFilters from "@/components/student-view/catalog/active-filters";
+import { courseCategories, languageOptions, sortOptions } from "@/config";
 import { AuthContext } from "@/context/auth-context";
 import { StudentContext } from "@/context/student-context";
+import { checkCoursePurchaseInfoService, fetchStudentViewCourseListService } from "@/services";
 import {
-  checkCoursePurchaseInfoService,
-  fetchStudentViewCourseListService,
-} from "@/services";
-import { ArrowUpDownIcon, Search, SlidersHorizontal } from "lucide-react";
-import { useContext, useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import EmptyState from "@/components/common/empty-state";
-import { Badge } from "@/components/ui/badge";
+  countActiveFilters,
+  readCatalogParams,
+  toApiQuery,
+  toggleOption,
+  writeCatalogParams,
+} from "@/lib/catalog-params";
 
-function createSearchParamsHelper(filterParams, searchQuery) {
-  const queryParams = [];
-
-  for (const [key, value] of Object.entries(filterParams || {})) {
-    if (Array.isArray(value) && value.length > 0) {
-      queryParams.push(`${key}=${encodeURIComponent(value.join(","))}`);
-    }
-  }
-
-  if (searchQuery) {
-    queryParams.push(`q=${encodeURIComponent(searchQuery)}`);
-  }
-
-  return queryParams.join("&");
-}
+const SEARCH_DEBOUNCE_MS = 350;
+const labelOf = (options, id) => options.find((o) => o.id === id)?.label;
 
 function StudentViewCoursesPage() {
-  const [sort, setSort] = useState("price-lowtohigh");
-  const [filters, setFilters] = useState({});
-  const [searchQuery, setSearchQuery] = useState("");
   const [searchParams, setSearchParams] = useSearchParams();
-  const {
-    studentViewCoursesList,
-    setStudentViewCoursesList,
-    loadingState,
-    setLoadingState,
-  } = useContext(StudentContext);
-  const navigate = useNavigate();
+  const { filters, q, sort } = useMemo(() => readCatalogParams(searchParams), [searchParams]);
+  const [searchInput, setSearchInput] = useState(q);
+  const [facets, setFacets] = useState(null);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState("");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const { studentViewCoursesList, setStudentViewCoursesList, loadingState, setLoadingState } =
+    useContext(StudentContext);
   const { auth } = useContext(AuthContext);
+  const navigate = useNavigate();
+  const latestRequest = useRef(0);
 
-  function handleFilterOnChange(getSectionId, getCurrentOption) {
-    const cpyFilters = { ...filters };
-    const indexOfCurrentSeection = Object.keys(cpyFilters).indexOf(getSectionId);
+  const update = (next) =>
+    setSearchParams(writeCatalogParams({ filters, q, sort, ...next }), { replace: true });
 
-    if (indexOfCurrentSeection === -1) {
-      cpyFilters[getSectionId] = [getCurrentOption.id];
-    } else {
-      const indexOfCurrentOption = cpyFilters[getSectionId].indexOf(
-        getCurrentOption.id
-      );
+  // Keep the box in sync when the URL changes from outside (Back button, chip removal)
+  useEffect(() => setSearchInput(q), [q]);
 
-      if (indexOfCurrentOption === -1)
-        cpyFilters[getSectionId].push(getCurrentOption.id);
-      else cpyFilters[getSectionId].splice(indexOfCurrentOption, 1);
-    }
+  // Search as you type, but only once typing pauses
+  useEffect(() => {
+    const value = searchInput.trim();
+    if (value === q) return undefined;
+    const timer = setTimeout(() => update({ q: value, sort: undefined }), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput]);
 
-    setFilters(cpyFilters);
-    sessionStorage.setItem("filters", JSON.stringify(cpyFilters));
-  }
+  const apiQuery = toApiQuery({ filters, q, sort });
 
-  async function fetchAllStudentViewCourses(currentFilters, currentSort, query) {
+  useEffect(() => {
+    // Ignore responses that arrive after a newer request was sent
+    const requestId = ++latestRequest.current;
     setLoadingState(true);
-    const params = new URLSearchParams({
-      ...currentFilters,
-      sortBy: currentSort,
-    });
-    if (query) params.set("q", query);
+    setError("");
+    fetchStudentViewCourseListService(apiQuery)
+      .then((response) => {
+        if (requestId !== latestRequest.current) return;
+        if (response?.success) {
+          setStudentViewCoursesList(response.data);
+          setFacets(response.facets || null);
+          setTotal(response.total ?? response.data.length);
+        } else {
+          setError("Could not load courses.");
+        }
+      })
+      .catch(() => requestId === latestRequest.current && setError("Could not load courses."))
+      .finally(() => requestId === latestRequest.current && setLoadingState(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiQuery, retryCount]);
 
-    const response = await fetchStudentViewCourseListService(params);
+  async function handleCourseNavigate(courseId) {
+    const response = await checkCoursePurchaseInfoService(courseId, auth?.user?._id);
     if (response?.success) {
-      setStudentViewCoursesList(response?.data);
-    }
-    setLoadingState(false);
-  }
-
-  async function handleCourseNavigate(getCurrentCourseId) {
-    const response = await checkCoursePurchaseInfoService(
-      getCurrentCourseId,
-      auth?.user?._id
-    );
-
-    if (response?.success) {
-      if (response?.data) {
-        navigate(`/course-progress/${getCurrentCourseId}`);
-      } else {
-        navigate(`/course/details/${getCurrentCourseId}`);
-      }
+      navigate(response.data ? `/course-progress/${courseId}` : `/course/details/${courseId}`);
     }
   }
 
-  useEffect(() => {
-    const qFromUrl = searchParams.get("q") || "";
-    setSearchQuery((current) => (current ? current : qFromUrl));
-  }, []);
+  const handleToggle = (section, id) => update({ filters: toggleOption(filters, section, id) });
+  const handleClearSection = (section) => update({ filters: { ...filters, [section]: [] } });
+  const clearAll = () => {
+    setSearchInput("");
+    update({ filters: {}, q: "", sort: undefined });
+  };
 
-  useEffect(() => {
-    const buildQueryStringForFilters = createSearchParamsHelper(
-      filters,
-      searchQuery
-    );
-    setSearchParams(new URLSearchParams(buildQueryStringForFilters));
-  }, [filters, searchQuery]);
-
-  useEffect(() => {
-    setSort("price-lowtohigh");
-    setFilters(JSON.parse(sessionStorage.getItem("filters")) || {});
-  }, []);
-
-  useEffect(() => {
-    if (filters !== null && sort !== null)
-      fetchAllStudentViewCourses(filters, sort, searchQuery);
-  }, [filters, sort, searchQuery]);
-
-  useEffect(() => {
-    return () => {
-      sessionStorage.removeItem("filters");
-    };
-  }, []);
-
+  const activeCount = countActiveFilters(filters);
   const results = studentViewCoursesList || [];
+  const visibleSorts = sortOptions.filter((o) => !o.searchOnly || q);
+
+  const filterPanel = (
+    <CatalogFilterPanel
+      filters={filters}
+      facets={facets}
+      onToggle={handleToggle}
+      onClearSection={handleClearSection}
+    />
+  );
 
   return (
     <div className="page-wrap py-8">
       <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="text-3xl font-bold">Course catalog</h1>
-          <p className="mt-1 text-muted-foreground">
-            Filter by skill, level, and language
-          </p>
+          <p className="mt-1 text-muted-foreground">Find a course by topic, level, price and language</p>
         </div>
-        <form
-          className="relative w-full md:max-w-sm"
-          onSubmit={(event) => event.preventDefault()}
-        >
+        <form className="relative w-full md:max-w-sm" role="search" onSubmit={(e) => e.preventDefault()}>
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            placeholder="Search by title"
-            className="pl-9"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search courses, topics or instructors"
+            aria-label="Search courses"
+            className="pl-9 pr-9"
           />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput("")}
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-slate-100"
+              aria-label="Clear search text"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </form>
       </div>
-      <div className="flex flex-col gap-6 md:flex-row">
-        <aside className="w-full shrink-0 rounded-2xl border bg-white p-4 shadow-sm md:w-64">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+
+      {/* Header is 64px tall on large screens, plus a 46px link row below lg */}
+      <div className="sticky top-[110px] z-20 -mx-4 mb-4 border-b bg-background/90 px-4 py-3 backdrop-blur lg:top-16">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="hidden md:block">
+            <CatalogFilterBar
+              filters={filters}
+              facets={facets}
+              onToggle={handleToggle}
+              onClearSection={handleClearSection}
+            />
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2 rounded-full md:hidden"
+            onClick={() => setMobileFiltersOpen(true)}
+          >
             <SlidersHorizontal className="h-4 w-4" />
-            Filters
-          </div>
-          {Object.keys(filterOptions).map((ketItem) => (
-            <div className="border-b py-4 last:border-b-0" key={ketItem}>
-              <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                {ketItem}
-              </h3>
-              <div className="grid gap-2">
-                {filterOptions[ketItem].map((option) => (
-                  <Label
-                    className="flex items-center gap-3 font-medium"
-                    key={option.id}
-                  >
-                    <Checkbox
-                      checked={
-                        filters &&
-                        Object.keys(filters).length > 0 &&
-                        filters[ketItem] &&
-                        filters[ketItem].indexOf(option.id) > -1
-                      }
-                      onCheckedChange={() =>
-                        handleFilterOnChange(ketItem, option)
-                      }
-                    />
-                    {option.label}
-                  </Label>
-                ))}
-              </div>
+            Filters{activeCount > 0 ? ` (${activeCount})` : ""}
+          </Button>
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">Sort by</span>
+            <select
+              value={sort === "relevance" && !q ? "popular" : sort}
+              onChange={(e) => update({ sort: e.target.value })}
+              className="h-10 rounded-full border border-slate-200 bg-white px-3 text-sm font-medium"
+              aria-label="Sort courses"
+            >
+              {visibleSorts.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <main className="min-w-0">
+          <p className="mb-3 text-sm font-medium text-muted-foreground" aria-live="polite">
+            {loadingState ? "Loading…" : `${total} ${total === 1 ? "course" : "courses"}`}
+          </p>
+
+          <ActiveFilters
+            filters={filters}
+            q={q}
+            onRemove={handleToggle}
+            onClearSearch={() => {
+              setSearchInput("");
+              update({ q: "", sort: undefined });
+            }}
+            onClearAll={clearAll}
+          />
+
+          {error ? (
+            <EmptyState title="Something went wrong" description={error} actionLabel="Try again" onAction={() => setRetryCount((n) => n + 1)} />
+          ) : loadingState && !results.length ? (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {Array.from({ length: 6 }, (_, i) => (
+                <Skeleton key={i} className="h-72 rounded-2xl" />
+              ))}
             </div>
-          ))}
-        </aside>
-        <main className="flex-1">
-          <div className="mb-4 flex items-center justify-between gap-4">
-            <span className="text-sm font-medium text-muted-foreground">
-              {results.length} results
-            </span>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-2">
-                  <ArrowUpDownIcon className="h-4 w-4" />
-                  Sort by
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-[180px]">
-                <DropdownMenuRadioGroup
-                  value={sort}
-                  onValueChange={(value) => setSort(value)}
-                >
-                  {sortOptions.map((sortItem) => (
-                    <DropdownMenuRadioItem
-                      value={sortItem.id}
-                      key={sortItem.id}
-                    >
-                      {sortItem.label}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-          <div className="space-y-4">
-            {loadingState ? (
-              Array.from({ length: 4 }).map((_, index) => (
-                <Skeleton key={index} className="h-36 rounded-2xl" />
-              ))
-            ) : results.length > 0 ? (
-              results.map((courseItem) => (
-                <Card
-                  onClick={() => handleCourseNavigate(courseItem?._id)}
-                  className="cursor-pointer overflow-hidden transition hover:shadow-md"
-                  key={courseItem?._id}
-                >
-                  <CardContent className="flex flex-col gap-4 p-4 sm:flex-row">
-                    <div className="h-40 w-full flex-shrink-0 overflow-hidden rounded-xl bg-muted sm:h-32 sm:w-52">
-                      <img
-                        src={courseItem?.image}
-                        alt={courseItem?.title}
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <CardTitle className="mb-2 text-xl">
-                        {courseItem?.title}
-                      </CardTitle>
-                      <p className="mb-2 text-sm text-muted-foreground">
-                        Created by{" "}
-                        <span className="font-semibold text-foreground">
-                          {courseItem?.instructorName}
-                        </span>
-                      </p>
-                      <div className="mb-3 flex flex-wrap gap-2">
-                        <Badge variant="secondary" className="capitalize">
-                          {courseItem?.level}
-                        </Badge>
-                        <Badge variant="outline">
-                          {courseItem?.curriculum?.length || 0} lectures
-                        </Badge>
-                      </div>
-                      <p className="text-lg font-bold text-primary">
-                        ${courseItem?.pricing}
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            ) : (
-              <EmptyState
-                title="No courses found"
-                description="Try another search term or clear your filters."
-                actionLabel="Clear search"
-                onAction={() => setSearchQuery("")}
-              />
-            )}
-          </div>
+          ) : results.length > 0 ? (
+            // While a new request runs, old results stay visible but dimmed (no layout jump)
+            <div
+              className={`grid gap-5 transition-opacity sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 ${loadingState ? "opacity-60" : ""}`}
+            >
+              {results.map((course) => (
+                <CourseCard
+                  key={course._id}
+                  image={course.image}
+                  title={course.title}
+                  instructorName={course.instructorName}
+                  pricing={course.pricing}
+                  level={course.level}
+                  category={labelOf(courseCategories, course.category)}
+                  language={labelOf(languageOptions, course.primaryLanguage)}
+                  lectures={course.curriculum?.length || 0}
+                  students={course.studentCount ?? course.students?.length ?? 0}
+                  rating={course.averageRating ?? 0}
+                  reviewCount={course.reviewCount ?? 0}
+                  onClick={() => handleCourseNavigate(course._id)}
+                />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={SearchX}
+              title="No courses match"
+              description={
+                q
+                  ? `Nothing found for “${q}” with these filters. Try fewer filters or another word.`
+                  : "Try removing a filter or two."
+              }
+              actionLabel="Clear search and filters"
+              onAction={clearAll}
+            />
+          )}
         </main>
       </div>
+
+      <Dialog open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Filters</DialogTitle>
+          </DialogHeader>
+          {filterPanel}
+          <div className="sticky bottom-0 flex gap-2 border-t bg-background pt-3">
+            <Button variant="outline" className="flex-1" onClick={clearAll} disabled={!activeCount && !q}>
+              Clear all
+            </Button>
+            <Button className="flex-1" onClick={() => setMobileFiltersOpen(false)}>
+              Show {total} {total === 1 ? "course" : "courses"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

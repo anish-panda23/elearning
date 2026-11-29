@@ -2,6 +2,7 @@ const { Client } = require("@elastic/elasticsearch");
 
 const ELASTICSEARCH_NODE = process.env.ELASTICSEARCH_NODE || "http://127.0.0.1:9200";
 const INDEX_NAME = "courses";
+const MAX_SEARCH_RESULTS = 500;
 
 let esClient = null;
 let isEsConnected = false;
@@ -138,6 +139,8 @@ const searchCoursesElastic = async (q, filters = {}) => {
     const result = await esClient.search({
       index: INDEX_NAME,
       body: {
+        // Elasticsearch returns only 10 hits by default, which silently capped the catalog
+        size: MAX_SEARCH_RESULTS,
         query: {
           bool: {
             must,

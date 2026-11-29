@@ -1,4 +1,5 @@
 const Course = require("../../models/Course");
+const Review = require("../../models/Review");
 const StudentCourses = require("../../models/StudentCourses");
 const { searchCoursesElastic } = require("../../helpers/elasticsearch");
 const { getCached, setCached } = require("../../helpers/redis");
@@ -26,87 +27,119 @@ const getAllStudentViewCourses = async (req, res) => {
   return fetchStudentViewCourses(req, res);
 };
 
+// Price buckets offered as checkboxes; a course matches if it falls in any selected bucket
+const PRICE_RANGES = {
+  free: (p) => p === 0,
+  "under-20": (p) => p > 0 && p < 20,
+  "20-50": (p) => p >= 20 && p <= 50,
+  "over-50": (p) => p > 50,
+};
+
+const FACET_FIELDS = ["category", "level", "primaryLanguage", "price"];
+
+const SORTERS = {
+  "price-lowtohigh": (a, b) => a.pricing - b.pricing,
+  "price-hightolow": (a, b) => b.pricing - a.pricing,
+  "title-atoz": (a, b) => String(a.title).localeCompare(String(b.title)),
+  "title-ztoa": (a, b) => String(b.title).localeCompare(String(a.title)),
+  popular: (a, b) => b.studentCount - a.studentCount,
+  newest: (a, b) => String(b._id).localeCompare(String(a._id)), // ObjectIds grow over time
+  rating: (a, b) => b.averageRating - a.averageRating || b.reviewCount - a.reviewCount,
+};
+
+const toList = (value) =>
+  String(value || "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Does a course pass the selected options of one filter section? (no selection = pass)
+const matchesSection = (course, field, selected) => {
+  if (!selected.length) return true;
+  if (field === "price") return selected.some((id) => PRICE_RANGES[id]?.(course.pricing));
+  return selected.includes(course[field]);
+};
+
+// Courses that match the search text, ignoring filters. Elasticsearch ranks by relevance
+// (typos allowed); when it is offline or finds nothing, a case-insensitive title match is used.
+const findSearchCandidates = async (q) => {
+  if (!q) return { courses: await Course.find().lean(), relevance: null };
+
+  const esHits = await searchCoursesElastic(q, {});
+  if (esHits?.length) {
+    const ids = esHits.map((hit) => String(hit._id));
+    const courses = await Course.find({ _id: { $in: ids } }).lean();
+    return { courses, relevance: new Map(ids.map((id, rank) => [id, rank])) };
+  }
+  const courses = await Course.find({ title: { $regex: escapeRegex(q), $options: "i" } }).lean();
+  return { courses, relevance: null };
+};
+
 const fetchStudentViewCourses = async (req, res) => {
   try {
-    const {
-      category = [],
-      level = [],
-      primaryLanguage = [],
-      sortBy = "price-lowtohigh",
-      q = "",
-    } = req.query;
+    const q = String(req.query.q || "").trim().slice(0, 100);
+    const selected = Object.fromEntries(FACET_FIELDS.map((field) => [field, toList(req.query[field])]));
+    const sortBy = req.query.sortBy || "popular";
 
-    const parsedCategory = category.length ? String(category).split(",") : [];
-    const parsedLevel = level.length ? String(level).split(",") : [];
-    const parsedLang = primaryLanguage.length ? String(primaryLanguage).split(",") : [];
+    const { courses, relevance } = await findSearchCandidates(q);
 
-    // Try Elasticsearch query first if search query 'q' or filters are active
-    const esResults = await searchCoursesElastic(q, {
-      category: parsedCategory,
-      level: parsedLevel,
-      primaryLanguage: parsedLang,
+    // Average rating per course, for the cards and the "Top rated" sort
+    const ratings = await Review.aggregate([
+      { $match: { courseId: { $in: courses.map((c) => String(c._id)) } } },
+      { $group: { _id: "$courseId", average: { $avg: "$rating" }, count: { $sum: 1 } } },
+    ]);
+    const ratingById = new Map(ratings.map((r) => [r._id, r]));
+
+    const enriched = courses.map((course) => {
+      const rating = ratingById.get(String(course._id));
+      return {
+        ...course,
+        pricing: Number(course.pricing) || 0,
+        studentCount: course.students?.length || 0,
+        averageRating: rating ? Math.round(rating.average * 10) / 10 : 0,
+        reviewCount: rating?.count || 0,
+      };
     });
 
-    if (esResults && Array.isArray(esResults) && esResults.length > 0) {
-      const courseIds = esResults.map((item) => item._id);
-      let coursesList = await Course.find({ _id: { $in: courseIds } });
+    const passesAllExcept = (course, skip) =>
+      FACET_FIELDS.every((field) => field === skip || matchesSection(course, field, selected[field]));
 
-      // Preserve Elasticsearch relevance order if query 'q' is present
-      if (q && String(q).trim()) {
-        const courseMap = new Map(coursesList.map((c) => [c._id.toString(), c]));
-        coursesList = esResults
-          .map((item) => courseMap.get(item._id))
-          .filter(Boolean);
-      }
+    // Counts per option, computed with every OTHER section's filters applied ("disjunctive" facets):
+    // ticking "Beginner" must not hide how many "Advanced" courses exist.
+    const facets = Object.fromEntries(
+      FACET_FIELDS.map((field) => {
+        const counts = {};
+        for (const course of enriched) {
+          if (!passesAllExcept(course, field)) continue;
+          const keys =
+            field === "price"
+              ? Object.keys(PRICE_RANGES).filter((id) => PRICE_RANGES[id](course.pricing))
+              : [course[field]];
+          keys.filter(Boolean).forEach((key) => (counts[key] = (counts[key] || 0) + 1));
+        }
+        return [field, counts];
+      })
+    );
 
-      return res.status(200).json({
-        success: true,
-        source: "elasticsearch",
-        data: coursesList,
-      });
+    const results = enriched.filter((course) => passesAllExcept(course, null));
+
+    if (sortBy === "relevance" && relevance) {
+      results.sort((a, b) => relevance.get(String(a._id)) - relevance.get(String(b._id)));
+    } else {
+      results.sort(SORTERS[sortBy] || SORTERS.popular);
     }
 
-
-    // Fallback to MongoDB standard query if Elasticsearch is offline or unavailable
-    let filters = {};
-    if (parsedCategory.length) {
-      filters.category = { $in: parsedCategory };
-    }
-    if (parsedLevel.length) {
-      filters.level = { $in: parsedLevel };
-    }
-    if (parsedLang.length) {
-      filters.primaryLanguage = { $in: parsedLang };
-    }
-    if (q && String(q).trim()) {
-      filters.title = { $regex: String(q).trim(), $options: "i" };
-    }
-
-    let sortParam = {};
-    switch (sortBy) {
-      case "price-lowtohigh":
-        sortParam.pricing = 1;
-        break;
-      case "price-hightolow":
-        sortParam.pricing = -1;
-        break;
-      case "title-atoz":
-        sortParam.title = 1;
-        break;
-      case "title-ztoa":
-        sortParam.title = -1;
-        break;
-      default:
-        sortParam.pricing = 1;
-        break;
-    }
-
-    const coursesList = await Course.find(filters).sort(sortParam);
+    // Lists don't need every student's name and email; send only the count
+    const data = results.map(({ students, ...course }) => course);
 
     res.status(200).json({
       success: true,
-      source: "mongodb-fallback",
-      data: coursesList,
+      source: relevance ? "elasticsearch" : "mongodb",
+      total: data.length,
+      facets,
+      data,
     });
   } catch (e) {
     console.log(e);
@@ -116,7 +149,6 @@ const fetchStudentViewCourses = async (req, res) => {
     });
   }
 };
-
 
 const getStudentViewCourseDetails = async (req, res) => {
   try {
