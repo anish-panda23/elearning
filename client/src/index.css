@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -6,31 +6,32 @@
 
 @layer base {
   :root {
-    --background: 222 47% 98%;
-    --foreground: 222 47% 11%;
+    /* Clean & friendly: warm off-white canvas, one violet accent, soft borders */
+    --background: 36 33% 98%;
+    --foreground: 240 24% 14%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 240 24% 14%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 239 84% 57%;
+    --popover-foreground: 240 24% 14%;
+    --primary: 252 83% 60%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 226 100% 97%;
-    --secondary-foreground: 226 70% 40%;
-    --muted: 220 14% 96%;
-    --muted-foreground: 220 9% 46%;
-    --accent: 250 95% 96%;
-    --accent-foreground: 250 60% 40%;
+    --secondary: 252 100% 97%;
+    --secondary-foreground: 252 60% 45%;
+    --muted: 36 20% 95%;
+    --muted-foreground: 240 8% 46%;
+    --accent: 252 100% 97%;
+    --accent-foreground: 252 60% 45%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 98%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 239 84% 57%;
-    --chart-1: 239 84% 57%;
+    --border: 36 14% 89%;
+    --input: 36 14% 87%;
+    --ring: 252 83% 60%;
+    --chart-1: 252 83% 60%;
     --chart-2: 173 58% 39%;
     --chart-3: 197 37% 24%;
     --chart-4: 43 74% 66%;
     --chart-5: 27 87% 67%;
-    --radius: 0.85rem;
+    --radius: 1rem;
   }
 }
 
@@ -43,7 +44,7 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   }
 }
 
@@ -60,5 +61,17 @@ body::-webkit-scrollbar-thumb {
 @layer utilities {
   .page-wrap {
     @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+  /* Soft, layered shadow used on cards and floating panels */
+  .shadow-soft {
+    box-shadow: 0 1px 2px rgba(30, 27, 75, 0.04), 0 8px 24px -8px rgba(30, 27, 75, 0.1);
+  }
+  .shadow-lift {
+    box-shadow: 0 2px 4px rgba(30, 27, 75, 0.04), 0 20px 40px -12px rgba(76, 29, 149, 0.22);
+  }
+  /* Hand-drawn style highlight under a word in headings */
+  .text-highlight {
+    background: linear-gradient(transparent 62%, hsl(45 100% 70% / 0.7) 62%, hsl(45 100% 70% / 0.7) 92%, transparent 92%);
+    padding: 0 0.1em;
   }
 }
