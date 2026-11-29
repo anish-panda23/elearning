@@ -19,6 +19,7 @@ const whatsappRoutes = require("./routes/whatsapp-routes/index");
 const jobRoutes = require("./routes/job-routes/index");
 const discussionRoutes = require("./routes/discussion-routes/index");
 const webhookRoutes = require("./routes/webhook-routes/index");
+const adminRoutes = require("./routes/admin-routes/index");
 const { isRedisReady } = require("./helpers/redis");
 const { logger, requestLogger, metricsMiddleware, metricsHandler } = require("./helpers/observability");
 
@@ -40,6 +41,8 @@ app.use(
   })
 );
 
+// Stripe signs the exact bytes it sends, so this one route must skip JSON parsing
+app.use("/webhooks/stripe", express.raw({ type: "application/json", limit: "1mb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(cookieParser());
 
@@ -83,6 +86,7 @@ app.use("/whatsapp", whatsappRoutes);
 app.use("/jobs", jobRoutes);
 app.use("/discussions", discussionRoutes);
 app.use("/webhooks", webhookRoutes);
+app.use("/admin", adminRoutes);
 
 app.use((err, req, res, next) => {
   logger.error({ err, reqId: req.id }, "Unhandled error");

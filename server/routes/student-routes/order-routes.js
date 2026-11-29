@@ -2,6 +2,7 @@ const express = require("express");
 const {
   createOrder,
   capturePaymentAndFinalizeOrder,
+  getPaymentMethods,
 } = require("../../controllers/student-controller/order-controller");
 
 const { bindBodyUser } = require("../../middleware/authorize");
@@ -11,6 +12,7 @@ const router = express.Router();
 
 router.use(authenticate);
 
+router.get("/payment-methods", getPaymentMethods);
 router.post("/create", bindBodyUser("userId"), createOrder);
 router.post("/capture", capturePaymentAndFinalizeOrder);
 

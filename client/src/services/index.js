@@ -148,6 +148,12 @@ export async function createPaymentService(formData) {
   return data;
 }
 
+// Which payment buttons to show: { paypal, stripe, demo }
+export async function fetchPaymentMethodsService() {
+  const { data } = await axiosInstance.get(`/student/order/payment-methods`);
+  return data;
+}
+
 export async function captureAndFinalizePaymentService(
   paymentId,
   payerId,
@@ -307,5 +313,21 @@ export async function addDiscussionQuestionService(courseId, text, lectureId) {
 
 export async function addDiscussionAnswerService(courseId, questionId, text) {
   const { data } = await axiosInstance.post(`/discussions/${courseId}/${questionId}/answers`, { text });
+  return data;
+}
+
+// ---------- admin ----------
+export async function fetchAdminOverviewService() {
+  const { data } = await axiosInstance.get("/admin/overview");
+  return data;
+}
+
+export async function fetchAdminUsersService({ search = "", role = "", page = 1, limit = 10 } = {}) {
+  const { data } = await axiosInstance.get("/admin/users", { params: { search, role, page, limit } });
+  return data;
+}
+
+export async function updateUserRoleService(userId, role) {
+  const { data } = await axiosInstance.put(`/admin/users/${userId}/role`, { role });
   return data;
 }

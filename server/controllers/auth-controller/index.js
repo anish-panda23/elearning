@@ -11,6 +11,7 @@ const {
 } = require("../../helpers/jwt");
 const speakeasy = require("speakeasy");
 const QRCode = require("qrcode");
+const { sendWelcomeEmail } = require("../../helpers/queue");
 
 
 const REFRESH_COOKIE = "refreshToken";
@@ -129,6 +130,7 @@ const registerUser = async (req, res) => {
   });
 
   await newUser.save();
+  sendWelcomeEmail({ email: newUser.userEmail, userName: newUser.userName, role: newUser.role });
 
   return res.status(201).json({
     success: true,
@@ -215,6 +217,7 @@ const googleAuth = async (req, res) => {
         role: ALLOWED_ROLES.includes(role) ? role : "user",
       });
       await user.save();
+      sendWelcomeEmail({ email: user.userEmail, userName: user.userName, role: user.role });
     } else if (!user.googleId) {
       user.googleId = googleId;
       user.isGoogleUser = true;

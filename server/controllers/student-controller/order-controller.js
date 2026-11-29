@@ -1,15 +1,84 @@
-const { sendReceiptEmail } = require("../../helpers/queue");
+const { sendReceiptEmail, sendInstructorSaleEmail } = require("../../helpers/queue");
 const { invalidateCache } = require("../../helpers/redis");
 const { emitToUsers } = require("../../helpers/socket");
 const mongoose = require("mongoose");
 const paypal = require("../../helpers/paypal");
+const { getStripe, isStripeConfigured, toCents } = require("../../helpers/stripe");
 const Order = require("../../models/Order");
 const Course = require("../../models/Course");
+const User = require("../../models/User");
 const StudentCourses = require("../../models/StudentCourses");
+
+const PAYMENT_METHODS = ["paypal", "stripe"];
+
+const isPaypalConfigured = () => Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_SECRET_ID);
+
+// Demo mode: no payment provider has keys, so the built-in mock checkout page is used
+const isDemoMode = () => !isPaypalConfigured() && !isStripeConfigured();
+
+const clientUrl = () => process.env.CLIENT_URL || "http://localhost:5173";
+
+const mockCheckoutUrl = (order) =>
+  `${clientUrl()}/checkout?orderId=${order._id}&courseTitle=${encodeURIComponent(order.courseTitle)}&coursePricing=${order.coursePricing}&courseImage=${encodeURIComponent(order.courseImage || "")}`;
+
+const createPaypalPayment = (order) =>
+  new Promise((resolve, reject) =>
+    paypal.payment.create(
+      {
+        intent: "sale",
+        payer: { payment_method: "paypal" },
+        redirect_urls: {
+          return_url: `${clientUrl()}/payment-return`,
+          cancel_url: `${clientUrl()}/payment-cancel`,
+        },
+        transactions: [
+          {
+            item_list: {
+              items: [
+                {
+                  name: order.courseTitle,
+                  sku: order.courseId,
+                  price: Number(order.coursePricing).toFixed(2),
+                  currency: "USD",
+                  quantity: 1,
+                },
+              ],
+            },
+            amount: { currency: "USD", total: Number(order.coursePricing).toFixed(2) },
+            description: order.courseTitle,
+          },
+        ],
+      },
+      (error, paymentInfo) => (error ? reject(error) : resolve(paymentInfo))
+    )
+  );
+
+// Stripe Checkout: Stripe hosts the card form, so card numbers never touch this server
+const createStripeSession = (order) =>
+  getStripe().checkout.sessions.create({
+    mode: "payment",
+    customer_email: order.userEmail || undefined,
+    client_reference_id: String(order._id),
+    metadata: { orderId: String(order._id), courseId: order.courseId, userId: order.userId },
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "usd",
+          unit_amount: toCents(order.coursePricing),
+          product_data: { name: order.courseTitle },
+        },
+      },
+    ],
+    // {CHECKOUT_SESSION_ID} is filled in by Stripe on redirect
+    success_url: `${clientUrl()}/payment-return?provider=stripe&orderId=${order._id}&session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${clientUrl()}/course/details/${order.courseId}`,
+  });
 
 const createOrder = async (req, res) => {
   try {
-    const { userId, orderDate, paymentId, payerId, courseId } = req.body;
+    const { userId, orderDate, courseId } = req.body;
+    const paymentMethod = PAYMENT_METHODS.includes(req.body.paymentMethod) ? req.body.paymentMethod : "paypal";
 
     // Price, title and instructor come from the database, never from the client
     const course = mongoose.isValidObjectId(courseId) ? await Course.findById(courseId).lean() : null;
@@ -19,111 +88,57 @@ const createOrder = async (req, res) => {
     if ((course.students || []).some((s) => s.studentId === userId)) {
       return res.status(409).json({ success: false, message: "You already own this course" });
     }
-
-    const userName = req.user.userName;
-    const userEmail = req.user.userEmail;
-    const orderStatus = "pending";
-    const paymentMethod = "paypal";
-    const paymentStatus = "initiated";
-    const instructorId = course.instructorId;
-    const instructorName = course.instructorName;
-    const courseImage = course.image;
-    const courseTitle = course.title;
-    const coursePricing = Number(course.pricing) || 0;
-
-    const create_payment_json = {
-      intent: "sale",
-      payer: {
-        payment_method: "paypal",
-      },
-      redirect_urls: {
-        return_url: `${process.env.CLIENT_URL}/payment-return`,
-        cancel_url: `${process.env.CLIENT_URL}/payment-cancel`,
-      },
-      transactions: [
-        {
-          item_list: {
-            items: [
-              {
-                name: courseTitle,
-                sku: courseId,
-                price: coursePricing.toFixed(2),
-                currency: "USD",
-                quantity: 1,
-              },
-            ],
-          },
-          amount: {
-            currency: "USD",
-            total: coursePricing.toFixed(2),
-          },
-          description: courseTitle,
-        },
-      ],
-    };
-
-    const newlyCreatedCourseOrder = new Order({
-      userId,
-      userName,
-      userEmail,
-      orderStatus,
-      paymentMethod,
-      paymentStatus,
-      orderDate: orderDate || new Date(),
-      paymentId,
-      payerId,
-      instructorId,
-      instructorName,
-      courseImage,
-      courseTitle,
-      courseId,
-      coursePricing,
-    });
-
-    await newlyCreatedCourseOrder.save();
-
-    if (!process.env.PAYPAL_CLIENT_ID || !process.env.PAYPAL_SECRET_ID) {
-      // Demo / Direct purchase fallback mode when PayPal API credentials are not set
-      const mockApproveUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/checkout?orderId=${newlyCreatedCourseOrder._id}&courseTitle=${encodeURIComponent(courseTitle)}&coursePricing=${coursePricing}&courseImage=${encodeURIComponent(courseImage || "")}`;
-      return res.status(201).json({
-        success: true,
-        data: {
-          approveUrl: mockApproveUrl,
-          orderId: newlyCreatedCourseOrder._id,
-        },
-      });
+    if (!isDemoMode()) {
+      const available = paymentMethod === "stripe" ? isStripeConfigured() : isPaypalConfigured();
+      if (!available) {
+        return res.status(400).json({ success: false, message: `${paymentMethod} payments are not available` });
+      }
     }
 
-    paypal.payment.create(create_payment_json, async (error, paymentInfo) => {
-      if (error) {
-        console.log("PayPal API error, using direct checkout fallback:", error);
-        const fallbackApproveUrl = `${process.env.CLIENT_URL || "http://localhost:5173"}/checkout?orderId=${newlyCreatedCourseOrder._id}&courseTitle=${encodeURIComponent(courseTitle)}&coursePricing=${coursePricing}&courseImage=${encodeURIComponent(courseImage || "")}`;
-        return res.status(201).json({
-          success: true,
-          data: {
-            approveUrl: fallbackApproveUrl,
-            orderId: newlyCreatedCourseOrder._id,
-          },
-        });
-      } else {
-        const approveUrl = paymentInfo.links.find(
-          (link) => link.rel == "approval_url"
-        ).href;
-
-        // Lets the PayPal webhook find this order by payment id
-        newlyCreatedCourseOrder.paymentId = paymentInfo.id;
-        await newlyCreatedCourseOrder.save();
-
-        res.status(201).json({
-          success: true,
-          data: {
-            approveUrl,
-            orderId: newlyCreatedCourseOrder._id,
-          },
-        });
-      }
+    const order = await Order.create({
+      userId,
+      userName: req.user.userName,
+      userEmail: req.user.userEmail,
+      orderStatus: "pending",
+      paymentMethod,
+      paymentStatus: "initiated",
+      orderDate: orderDate || new Date(),
+      instructorId: course.instructorId,
+      instructorName: course.instructorName,
+      courseImage: course.image,
+      courseTitle: course.title,
+      courseId,
+      coursePricing: Number(course.pricing) || 0,
     });
 
+    const respond = (approveUrl) =>
+      res.status(201).json({ success: true, data: { approveUrl, orderId: order._id, paymentMethod } });
+
+    if (isDemoMode()) return respond(mockCheckoutUrl(order));
+
+    if (paymentMethod === "stripe") {
+      try {
+        const session = await createStripeSession(order);
+        // Lets the capture step and the Stripe webhook find this order by session id
+        order.paymentId = session.id;
+        await order.save();
+        return respond(session.url);
+      } catch (e) {
+        console.log("Stripe checkout error:", e.message);
+        return res.status(502).json({ success: false, message: "Could not start card payment" });
+      }
+    }
+
+    try {
+      const paymentInfo = await createPaypalPayment(order);
+      // Lets the PayPal webhook find this order by payment id
+      order.paymentId = paymentInfo.id;
+      await order.save();
+      return respond(paymentInfo.links.find((link) => link.rel === "approval_url").href);
+    } catch (e) {
+      console.log("PayPal API error, using direct checkout fallback:", e.response || e.message);
+      return respond(mockCheckoutUrl(order));
+    }
   } catch (err) {
     console.log(err);
     res.status(500).json({
@@ -133,8 +148,6 @@ const createOrder = async (req, res) => {
   }
 };
 
-const isPaypalConfigured = () => Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_SECRET_ID);
-
 const executePaypalPayment = (paymentId, payerId) =>
   new Promise((resolve, reject) =>
     paypal.payment.execute(paymentId, { payer_id: payerId }, (error, payment) =>
@@ -142,8 +155,12 @@ const executePaypalPayment = (paymentId, payerId) =>
     )
   );
 
+// The payment intent id is what shows up in the Stripe dashboard and on refunds
+const stripePaymentIntentId = (session) =>
+  typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
+
 // Idempotent: the pending -> paid transition is a single atomic update, so a double click,
-// a client retry and the PayPal webhook can all call this and the student is enrolled once.
+// a client retry and a provider webhook can all call this and the student is enrolled once.
 const finalizeOrder = async (orderId, { paymentId, payerId } = {}) => {
   const order = await Order.findOneAndUpdate(
     { _id: orderId, paymentStatus: { $ne: "paid" } },
@@ -202,7 +219,20 @@ const finalizeOrder = async (orderId, { paymentId, payerId } = {}) => {
     orderId: String(order._id),
     courseTitle: order.courseTitle,
     amount: order.coursePricing,
+    paymentMethod: order.paymentMethod === "stripe" ? "Card (Stripe)" : "PayPal",
   });
+  const instructor = mongoose.isValidObjectId(order.instructorId)
+    ? await User.findById(order.instructorId).select("userEmail userName").lean()
+    : null;
+  if (instructor) {
+    sendInstructorSaleEmail({
+      email: instructor.userEmail,
+      instructorName: instructor.userName,
+      studentName: order.userName,
+      courseTitle: order.courseTitle,
+      amount: order.coursePricing,
+    });
+  }
   invalidateCache("courses:list:*");
   emitToUsers([order.instructorId], "notification", {
     type: "new-enrollment",
@@ -211,6 +241,36 @@ const finalizeOrder = async (orderId, { paymentId, payerId } = {}) => {
   });
 
   return { order, alreadyProcessed: false };
+};
+
+// Asks the provider whether the money really arrived; the client's word is never enough.
+// Returns { verified: ids-to-record } or { error: { status, message } }.
+const verifyPayment = async (order, { paymentId, payerId }) => {
+  if (order.paymentStatus === "paid" || isDemoMode()) return { verified: {} };
+
+  if (order.paymentMethod === "stripe") {
+    if (!isStripeConfigured()) return { error: { status: 402, message: "Card payments are not available" } };
+    try {
+      const session = await getStripe().checkout.sessions.retrieve(order.paymentId);
+      if (session.payment_status !== "paid" || session.metadata?.orderId !== String(order._id)) {
+        return { error: { status: 402, message: "Payment was not completed" } };
+      }
+      return { verified: { paymentId: stripePaymentIntentId(session) } };
+    } catch (e) {
+      console.log("Stripe session lookup error:", e.message);
+      return { error: { status: 402, message: "Payment could not be verified" } };
+    }
+  }
+
+  if (!isPaypalConfigured()) return { error: { status: 402, message: "PayPal payments are not available" } };
+  try {
+    const payment = await executePaypalPayment(paymentId, payerId);
+    if (payment.state !== "approved") return { error: { status: 402, message: "Payment was not approved" } };
+    return { verified: { paymentId, payerId } };
+  } catch (e) {
+    console.log("PayPal execute error:", e.response || e.message);
+    return { error: { status: 402, message: "Payment could not be completed" } };
+  }
 };
 
 const capturePaymentAndFinalizeOrder = async (req, res) => {
@@ -226,20 +286,14 @@ const capturePaymentAndFinalizeOrder = async (req, res) => {
       });
     }
 
-    // With real PayPal credentials the payment is executed server side; the client's word is not enough
-    if (isPaypalConfigured() && order.paymentStatus !== "paid") {
-      try {
-        const payment = await executePaypalPayment(paymentId, payerId);
-        if (payment.state !== "approved") {
-          return res.status(402).json({ success: false, message: "Payment was not approved" });
-        }
-      } catch (e) {
-        console.log("PayPal execute error:", e.response || e.message);
-        return res.status(402).json({ success: false, message: "Payment could not be completed" });
-      }
+    const { verified, error } = await verifyPayment(order, { paymentId, payerId });
+    if (error) {
+      return res.status(error.status).json({ success: false, message: error.message });
     }
 
-    const result = await finalizeOrder(orderId, { paymentId, payerId });
+    // In demo mode the mock checkout ids are recorded as-is
+    const ids = isDemoMode() ? { paymentId, payerId } : verified;
+    const result = await finalizeOrder(orderId, ids);
 
     res.status(200).json({
       success: true,
@@ -255,4 +309,13 @@ const capturePaymentAndFinalizeOrder = async (req, res) => {
   }
 };
 
-module.exports = { createOrder, capturePaymentAndFinalizeOrder, finalizeOrder };
+// Tells the checkout UI which payment buttons to show
+const getPaymentMethods = (req, res) => {
+  const demo = isDemoMode();
+  res.status(200).json({
+    success: true,
+    data: { paypal: demo || isPaypalConfigured(), stripe: demo || isStripeConfigured(), demo },
+  });
+};
+
+module.exports = { createOrder, capturePaymentAndFinalizeOrder, finalizeOrder, getPaymentMethods };
