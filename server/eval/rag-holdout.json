@@ -1,0 +1,141 @@
+  [{
+    "id": "holdout-mern-event-loop",
+    "question": "How can Node.js handle lots of database calls with only one thread?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "introduction to mern architecture",
+    "keyPoints": ["uses an event loop", "efficient for I/O-heavy work"]
+  },
+  {
+    "id": "holdout-mern-documents",
+    "question": "How is storing a course in MongoDB different from using SQL tables?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "introduction to mern architecture",
+    "keyPoints": ["stores JSON-like documents instead of tables and rows", "related data can be nested together"]
+  },
+  {
+    "id": "holdout-mern-rerender",
+    "question": "When my data changes, does React redraw the whole screen?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "introduction to mern architecture",
+    "keyPoints": ["React re-renders only what changed"]
+  },
+  {
+    "id": "holdout-mern-router-controller",
+    "question": "What is the difference between a router and a controller?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["a router maps paths to functions", "a controller contains the logic"]
+  },
+  {
+    "id": "holdout-mern-get-delete",
+    "question": "Is it okay to delete an item with a GET request?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["GET must not change data", "browsers and caches may repeat GET requests"]
+  },
+  {
+    "id": "holdout-mern-login-attempts",
+    "question": "How can I stop someone from trying thousands of passwords on my login page?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["add rate limiting to the login route"]
+  },
+  {
+    "id": "holdout-react-transition-speed",
+    "question": "Will startTransition make my slow calculation run faster?",
+    "courseId": "6ab4b90496c7329cc87966a7",
+    "expectedLecture": "react 18 concurrent rendering",
+    "keyPoints": ["it keeps the page responsive but does not make the work faster", "use useMemo or virtualization for heavy lists"]
+  },
+  {
+    "id": "holdout-react-lazy-spinner",
+    "question": "How can I show a spinner while a lazy-loaded component is loading?",
+    "courseId": "6ab4b90496c7329cc87966a7",
+    "expectedLecture": "react 18 concurrent rendering",
+    "keyPoints": ["use Suspense", "pass the spinner as the fallback"]
+  },
+  {
+    "id": "holdout-react-create-root",
+    "question": "I upgraded to React 18 but still use ReactDOM.render. Why don't the concurrent features work?",
+    "courseId": "6ab4b90496c7329cc87966a7",
+    "expectedLecture": "react 18 concurrent rendering",
+    "keyPoints": ["ReactDOM.render uses legacy mode", "use createRoot from react-dom/client"]
+  },
+  {
+    "id": "holdout-python-floor-division",
+    "question": "Why does 7 / 2 give 3.5, and how do I get 3 instead?",
+    "courseId": "6ab4b90496c7329cc87966a5",
+    "expectedLecture": "python fundamentals for data science",
+    "keyPoints": ["/ gives a decimal result", "use // for floor division"]
+  },
+  {
+    "id": "holdout-neg-socketio",
+    "question": "How do I add live chat to my app with Socket.IO?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+  {
+    "id": "holdout-neg-mongo-index",
+    "question": "How do I create a MongoDB index to speed up a slow query?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+  {
+    "id": "holdout-neg-wrong-course-suspense",
+    "question": "How do I use Suspense to show a loading fallback?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+  {
+    "id": "holdout-neg-nextjs-routes",
+    "question": "How do I create dynamic routes in Next.js?",
+    "courseId": "6ab4b90496c7329cc87966a7",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+  {
+    "id": "holdout-neg-wrong-course-tuple",
+    "question": "What is the difference between a list and a tuple?",
+    "courseId": "6ab4b90496c7329cc87966a7",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+  {
+    "id": "holdout-neg-random-forest",
+    "question": "How do I train a random forest model with scikit-learn?",
+    "courseId": "6ab4b90496c7329cc87966a5",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+  {
+    "id": "holdout-neg-pandas-merge",
+    "question": "How do I merge two pandas DataFrames on a shared column?",
+    "courseId": "6ab4b90496c7329cc87966a5",
+    "expectedLecture": null,
+    "keyPoints": []
+  },
+    {
+    "id": "holdout-mern-201",
+    "question": "What status code should I send after creating a new record?",
+    "courseId": "6ab4b90496c7329cc87966a2",
+    "expectedLecture": "building express rest apis",
+    "keyPoints": ["201 Created"]
+  },
+  {
+    "id": "holdout-python-range",
+    "question": "Why doesn't range(1, 5) include 5?",
+    "courseId": "6ab4b90496c7329cc87966a5",
+    "expectedLecture": "python fundamentals for data science",
+    "keyPoints": ["range excludes the end value"]
+  },
+  {
+    "id": "holdout-neg-redux",
+    "question": "How do I set up Redux Toolkit?",
+    "courseId": "6ab4b90496c7329cc87966a7",
+    "expectedLecture": null,
+    "keyPoints": []
+  }
+]

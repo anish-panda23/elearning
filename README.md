@@ -65,7 +65,7 @@ The tutor's quality is measured, not guessed. The chat and the evaluations share
 
 ### Earlier result: nomic-embed-text
 
-The first evaluation showed retrieval was perfect but the relevance threshold was too strict: 4 covered questions (e.g. *"PUT vs PATCH"*) would have been answered as "not covered". A threshold sweep found the best value:
+The first evaluation found the right lecture every time (an easy check with so few lectures), but the relevance threshold was too strict: 4 covered questions (e.g. *"PUT vs PATCH"*) would have been answered as "not covered". A threshold sweep found the best value:
 
 | Threshold | Hit rate @4 | MRR | Coverage accuracy |
 |---|---|---|---|
@@ -85,7 +85,21 @@ A keyword (BM25) hybrid was also tested and did not separate covered from uncove
 
 Moving to Qdrant didn't change any of the 22 decisions or rankings. Scores moved by up to 0.0028, which left one off-topic question only 0.0003 below the old cutoff. The cutoff is now **0.794**, near the middle of the new gap (0.7917 to 0.7969). The results are still a 100% hit rate, 1.00 MRR and 95% coverage accuracy (21 of 22).
 
-The cutoff was chosen using these same 22 questions, so it still needs testing on new ones. The GitHub check tests Gemini and Qdrant search, but not Groq's answers.
+The cutoff was chosen using these same 22 questions, so 95% was too optimistic. See the result for new questions below. The GitHub check tests Gemini and Qdrant search, but not Groq's answers.
+
+### Holdout result: new questions
+
+A separate set of 20 questions (12 covered, 8 not covered) was tested without changing the cutoff. **It missed the 85% coverage target.**
+
+| Measure | Result |
+|---|---|
+| Coverage accuracy | **80% (16 of 20)** |
+| Off-topic questions accepted | 0 of 8 |
+| Covered questions refused | 4 of 12 |
+
+The tutor is too strict: one off-topic question scored higher than all 4 refused questions, so changing the cutoff alone can't fix this. Smaller chunks are the next thing to test.
+
+Hit rate was 100% and MRR was 1.00, but both only check whether the right lecture was found. Two of the three courses have just one lecture, so these scores say little about search quality. The questions were written with AI help by authors who knew the notes and earlier results, so this isn't a fully independent test. Run it with `node scripts/eval-rag.js --holdout` from the `server` folder.
 
 ---
 
@@ -252,7 +266,7 @@ cd server && npm run eval:answers     # answer quality with LLM-as-judge (uses A
 
 ## Resume Summary
 
-Built a full-stack e-learning platform (React, Node.js, Express, MongoDB, Docker) with an **AI tutor using retrieval-augmented generation**: lecture notes are chunked, embedded with Gemini and stored as vectors in **Qdrant**; questions run a course-filtered **kNN search** and a Groq-hosted LLM (`openai/gpt-oss-20b`) is instructed to answer from the retrieved notes, streamed over SSE. Added a **retrieval evaluation** (labelled dataset, hit rate, MRR and coverage accuracy) that runs in **GitHub Actions**; compared cutoffs after moving to Gemini, raising coverage accuracy from 91% to 95% on a 22-question tuning set. Also integrated Stripe and PayPal payments, a faceted catalog, an admin dashboard, queued email notifications and 2FA.
+Built a full-stack e-learning platform (React, Node.js, Express, MongoDB, Docker) with an **AI tutor using retrieval-augmented generation**: lecture notes are chunked, embedded with Gemini and stored as vectors in **Qdrant**; questions run a course-filtered **kNN search** and a Groq-hosted LLM (`openai/gpt-oss-20b`) is instructed to answer from the retrieved notes, streamed over SSE. Added a **retrieval evaluation** (labelled dataset, hit rate, MRR and coverage accuracy) that runs in **GitHub Actions**; compared cutoffs after moving to Gemini, reaching 95% coverage accuracy on 22 tuning questions, then using 20 new questions to find the real gap (80%). Also integrated Stripe and PayPal payments, a faceted catalog, an admin dashboard, queued email notifications and 2FA.
 
 **Skills:** RAG, Qdrant, vector search, embeddings, prompt engineering, LLM evaluation, LLM-as-judge, CI quality gates, React, Node.js, Express, MongoDB, Elasticsearch, Redis, BullMQ, Stripe, Docker, GitHub Actions.
 
