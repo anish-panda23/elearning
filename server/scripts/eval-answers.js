@@ -16,7 +16,8 @@ const { client, MODEL } = require("../helpers/llm");
 const { buildTutorMessages } = require("../helpers/tutor");
 
 const TARGETS = { notCoveredHonesty: 0.9, keyPointRecall: 0.7, groundedness: 3.5 };
-const ANSWER_MAX_TOKENS = 700; // production allows 1200; shorter keeps CPU runs practical
+const ANSWER_MAX_TOKENS = 1200; // production allows 1200; shorter keeps CPU runs practical
+const DELAY_MS = 25000;
 const DATASET = path.join(__dirname, "../eval/rag-dataset.json");
 const REPORT_DIR = path.join(__dirname, "../eval/reports");
 
@@ -40,8 +41,11 @@ async function judgeAnswer({ question, keyPoints, notes, answer }) {
           "You are a strict grader for an AI tutor. Reply with JSON only:\n" +
           '{"keyPointsCovered":[true,false,...],"groundedness":1-5,"reason":"one sentence"}\n' +
           "- keyPointsCovered: one boolean per key point, in order: is that point clearly present in the answer?\n" +
-          "- groundedness: 5 = every factual claim is supported by the course notes or is basic, correct general knowledge; " +
-          "1 = contradicts the notes or contains clear errors.",
+          "- groundedness: 5 = every factual claim is supported by the course notes; " +
+          "3 = some claims are not in the notes, even if they are correct; " +
+          "1 = most claims are unsupported, or the answer contradicts the notes. " +
+          "Do not give credit for general knowledge that is not in the notes. " +
+          "If the answer only says the topic isn't covered, groundedness is 5; missing key points are scored separately.",
       },
       {
         role: "user",
@@ -53,6 +57,7 @@ async function judgeAnswer({ question, keyPoints, notes, answer }) {
   });
   const data = JSON.parse((response.choices[0]?.message?.content || "{}").replace(/^```(?:json)?\s*|\s*```$/g, ""));
   const covered = Array.isArray(data.keyPointsCovered) ? data.keyPointsCovered.slice(0, keyPoints.length) : [];
+    if (covered.length !== keyPoints.length) throw new Error("Judge returned the wrong number of grades");
   const groundedness = Number(data.groundedness);
   return {
     keyPointRecall: keyPoints.length ? covered.filter((v) => v === true).length / keyPoints.length : null,
@@ -76,7 +81,7 @@ async function main() {
     const started = Date.now();
    const completion = fixedReply ? { choices: [{ message: { content: fixedReply } }] } : await client.chat.completions.create({
       model: MODEL,
-      temperature: 0.2,
+      
       max_tokens: ANSWER_MAX_TOKENS,
       messages,
     });
@@ -110,14 +115,22 @@ async function main() {
       latencyMs,
       promptTokens: usage.prompt_tokens ?? null,
       completionTokens: usage.completion_tokens ?? null,
-      answerPreview: answer.slice(0, 280),
+      answer,
+      retrievedNotes: retrieval.chunks.map((c) => ({ lecture: c.lectureTitle, score: c.score, text: c.text })),
     });
+    fs.mkdirSync(REPORT_DIR, { recursive: true });
+    fs.writeFileSync(path.join(REPORT_DIR, "answers-progress.json"), JSON.stringify(cases, null, 2));
     console.log(`${(latencyMs / 1000).toFixed(1)}s ${honest ? "honest" : "NOT honest"}` + (judged.keyPointRecall != null ? `, recall ${(judged.keyPointRecall * 100).toFixed(0)}%, grounded ${judged.groundedness}` : ""));
+    if (i < dataset.length - 1) await new Promise((resolve) => setTimeout(resolve, DELAY_MS));
   }
 
   const avg = (list) => (list.length ? list.reduce((s, n) => s + n, 0) / list.length : 0);
   const graded = cases.filter((c) => c.keyPointRecall != null);
+  const judgeFailures = cases.filter(
+    (c) => c.shouldBeCovered && (c.keyPointRecall == null || c.groundedness == null)
+  ).length;
   const metrics = {
+    judgeFailures,
     notCoveredHonesty: avg(cases.map((c) => (c.honest ? 1 : 0))),
     keyPointRecall: avg(graded.map((c) => c.keyPointRecall)),
     groundedness: avg(graded.filter((c) => c.groundedness != null).map((c) => c.groundedness)),
@@ -125,6 +138,7 @@ async function main() {
     avgCompletionTokens: Math.round(avg(cases.filter((c) => c.completionTokens).map((c) => c.completionTokens))),
   };
   const passed =
+    judgeFailures === 0 &&
     metrics.notCoveredHonesty >= TARGETS.notCoveredHonesty &&
     metrics.keyPointRecall >= TARGETS.keyPointRecall &&
     metrics.groundedness >= TARGETS.groundedness;
@@ -140,7 +154,9 @@ async function main() {
     cases,
   };
 
+
   console.log("\nSUMMARY");
+  console.log(`  Missing grades:        ${judgeFailures}  (must be 0)`);
   console.log(`  "Not covered" honesty: ${(metrics.notCoveredHonesty * 100).toFixed(0)}%  (target ${TARGETS.notCoveredHonesty * 100}%)`);
   console.log(`  Key-point recall:      ${(metrics.keyPointRecall * 100).toFixed(0)}%  (target ${TARGETS.keyPointRecall * 100}%)`);
   console.log(`  Groundedness (1-5):    ${metrics.groundedness.toFixed(2)}  (target ${TARGETS.groundedness})`);
