@@ -1,10 +1,10 @@
 {
   "type": "retrieval",
-  "runAt": "2026-11-29T16:33:52.319Z",
+  "runAt": "2026-11-30T10:24:28.952Z",
   "config": {
-    "embedModel": "nomic-embed-text",
+    "embedModel": "gemini-embedding-001",
     "k": 4,
-    "threshold": 0.8,
+    "threshold": 0.792,
     "chunkWords": 150,
     "overlapWords": 30
   },
@@ -21,12 +21,12 @@
   "metrics": {
     "hitRate": 1,
     "mrr": 1,
-    "coverageAccuracy": 0.9090909090909091,
+    "coverageAccuracy": 0.9545454545454546,
     "falseNotCovered": 1,
-    "falseCovered": 1,
-    "avgLatencyMs": 72,
-    "minPositiveScore": 0.7614,
-    "maxNegativeScore": 0.8168
+    "falseCovered": 0,
+    "avgLatencyMs": 444,
+    "minPositiveScore": 0.7748,
+    "maxNegativeScore": 0.7905
   },
   "passed": true,
   "cases": [
@@ -40,9 +40,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8919,
+      "topScore": 0.8692,
       "topLecture": "building express rest apis",
-      "latencyMs": 239
+      "latencyMs": 677
     },
     {
       "id": "mern-404",
@@ -54,9 +54,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8396,
+      "topScore": 0.7941,
       "topLecture": "building express rest apis",
-      "latencyMs": 83
+      "latencyMs": 416
     },
     {
       "id": "mern-headers-sent",
@@ -68,23 +68,23 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8366,
+      "topScore": 0.8557,
       "topLecture": "building express rest apis",
-      "latencyMs": 70
+      "latencyMs": 425
     },
     {
       "id": "mern-put-patch",
       "question": "What is the difference between PUT and PATCH?",
       "expectedLecture": "building express rest apis",
       "shouldBeCovered": true,
-      "predictedCovered": false,
-      "coverageCorrect": false,
+      "predictedCovered": true,
+      "coverageCorrect": true,
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.7614,
+      "topScore": 0.8026,
       "topLecture": "building express rest apis",
-      "latencyMs": 58
+      "latencyMs": 450
     },
     {
       "id": "mern-401-403",
@@ -96,9 +96,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8416,
+      "topScore": 0.8004,
       "topLecture": "building express rest apis",
-      "latencyMs": 70
+      "latencyMs": 407
     },
     {
       "id": "mern-req-body-undefined",
@@ -110,9 +110,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8729,
+      "topScore": 0.824,
       "topLecture": "building express rest apis",
-      "latencyMs": 57
+      "latencyMs": 493
     },
     {
       "id": "mern-route-naming",
@@ -124,9 +124,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.834,
+      "topScore": 0.8189,
       "topLecture": "building express rest apis",
-      "latencyMs": 64
+      "latencyMs": 472
     },
     {
       "id": "mern-cors",
@@ -138,9 +138,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8634,
+      "topScore": 0.8291,
       "topLecture": "introduction to mern architecture",
-      "latencyMs": 61
+      "latencyMs": 418
     },
     {
       "id": "mern-letters",
@@ -152,9 +152,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8638,
+      "topScore": 0.8838,
       "topLecture": "introduction to mern architecture",
-      "latencyMs": 56
+      "latencyMs": 432
     },
     {
       "id": "mern-secrets",
@@ -166,9 +166,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.867,
+      "topScore": 0.9004,
       "topLecture": "introduction to mern architecture",
-      "latencyMs": 59
+      "latencyMs": 426
     },
     {
       "id": "mern-request-flow",
@@ -180,9 +180,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8377,
+      "topScore": 0.8592,
       "topLecture": "introduction to mern architecture",
-      "latencyMs": 59
+      "latencyMs": 423
     },
     {
       "id": "react-laggy-input",
@@ -194,9 +194,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8114,
+      "topScore": 0.8063,
       "topLecture": "react 18 concurrent rendering",
-      "latencyMs": 54
+      "latencyMs": 407
     },
     {
       "id": "react-transition-vs-deferred",
@@ -208,9 +208,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8066,
+      "topScore": 0.8786,
       "topLecture": "react 18 concurrent rendering",
-      "latencyMs": 72
+      "latencyMs": 420
     },
     {
       "id": "react-batching",
@@ -222,9 +222,9 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8678,
+      "topScore": 0.8744,
       "topLecture": "react 18 concurrent rendering",
-      "latencyMs": 65
+      "latencyMs": 433
     },
     {
       "id": "python-default-arg",
@@ -236,23 +236,23 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8583,
+      "topScore": 0.8298,
       "topLecture": "python fundamentals for data science",
-      "latencyMs": 58
+      "latencyMs": 431
     },
     {
       "id": "python-dedupe",
       "question": "How do I remove duplicates from a list?",
       "expectedLecture": "python fundamentals for data science",
       "shouldBeCovered": true,
-      "predictedCovered": true,
-      "coverageCorrect": true,
+      "predictedCovered": false,
+      "coverageCorrect": false,
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8184,
+      "topScore": 0.7748,
       "topLecture": "python fundamentals for data science",
-      "latencyMs": 65
+      "latencyMs": 516
     },
     {
       "id": "python-loops-pandas",
@@ -264,23 +264,23 @@
       "rank": 1,
       "hit": true,
       "reciprocalRank": 1,
-      "topScore": 0.8523,
+      "topScore": 0.845,
       "topLecture": "python fundamentals for data science",
-      "latencyMs": 64
+      "latencyMs": 419
     },
     {
       "id": "neg-aws",
       "question": "How do I deploy my app to AWS?",
       "expectedLecture": null,
       "shouldBeCovered": false,
-      "predictedCovered": true,
-      "coverageCorrect": false,
+      "predictedCovered": false,
+      "coverageCorrect": true,
       "rank": 0,
       "hit": null,
       "reciprocalRank": 0,
-      "topScore": 0.8168,
+      "topScore": 0.7737,
       "topLecture": "introduction to mern architecture",
-      "latencyMs": 55
+      "latencyMs": 426
     },
     {
       "id": "neg-k8s",
@@ -292,9 +292,9 @@
       "rank": 0,
       "hit": null,
       "reciprocalRank": 0,
-      "topScore": 0.7512,
+      "topScore": 0.7209,
       "topLecture": "react 18 concurrent rendering",
-      "latencyMs": 60
+      "latencyMs": 435
     },
     {
       "id": "neg-pizza",
@@ -306,9 +306,9 @@
       "rank": 0,
       "hit": null,
       "reciprocalRank": 0,
-      "topScore": 0.7401,
+      "topScore": 0.7109,
       "topLecture": "python fundamentals for data science",
-      "latencyMs": 55
+      "latencyMs": 408
     },
     {
       "id": "neg-wrong-course",
@@ -320,9 +320,9 @@
       "rank": 0,
       "hit": null,
       "reciprocalRank": 0,
-      "topScore": 0.7352,
+      "topScore": 0.7233,
       "topLecture": "python fundamentals for data science",
-      "latencyMs": 61
+      "latencyMs": 414
     },
     {
       "id": "neg-graphql",
@@ -334,9 +334,9 @@
       "rank": 0,
       "hit": null,
       "reciprocalRank": 0,
-      "topScore": 0.7854,
+      "topScore": 0.7905,
       "topLecture": "building express rest apis",
-      "latencyMs": 92
+      "latencyMs": 410
     }
   ]
 }

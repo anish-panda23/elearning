@@ -15,7 +15,8 @@ const TUTOR_SYSTEM_PROMPT =
   "- If they say 'in detail' or 'explain deeply', go further with more examples.\n\n" +
   "Use markdown code blocks for code. If you are not sure about something, say so instead of guessing.";
 
-const NOT_COVERED_OPENING = "This isn't covered in the course notes, but here's a general answer:";
+const NOT_COVERED_REPLY = "This isn't covered in the course notes. Please ask a question about this course.";
+const NOTES_UNAVAILABLE_REPLY = "The course notes are unavailable right now. Please try again later.";
 
 async function getCourseContext(courseId) {
   if (!courseId) return "";
@@ -43,25 +44,23 @@ async function getNotesContext(question, courseId) {
     // Search always returns the closest chunks, even for unrelated questions.
     // If even the best one scores low, the notes don't cover this: the code decides, not the model.
     if (!chunks.length || chunks[0].score < MIN_RELEVANCE_SCORE) {
-      return {
-        text: `\n\nThe course notes do not cover this question. Start your answer with: "${NOT_COVERED_OPENING}"`,
-        chunks,
-        covered: false,
-      };
+            return { text: "", chunks, covered: false, fixedReply: NOT_COVERED_REPLY };
     }
     const notes = chunks.map((c, i) => `[Note ${i + 1} — lecture: ${c.lectureTitle}]\n${c.text}`).join("\n\n");
     return {
       text:
         "\n\nCOURSE NOTES (from this course's lectures, most relevant first):\n" +
         notes +
-        "\n\nAnswer using these notes when they cover the question. " +
-        "If the notes don't cover it, you may use general knowledge, but say it isn't covered in the course notes.",
+               "\n\nAnswer using only the course details and notes above. Do not add outside facts. " +
+               "You may explain them simply. Only include a step, example or tip if they support it. " +
+               `If they don't answer the question, reply only with: "${NOT_COVERED_REPLY}" ` +
+               "These rules override the default answer format.",
       chunks,
       covered: true,
     };
   } catch (err) {
-    console.error("RAG search failed, answering without notes:", err.message);
-    return { text: "", chunks: [], covered: false };
+        console.error("RAG search failed:", err.message);
+        return { text: "", chunks: [], covered: false, fixedReply: NOTES_UNAVAILABLE_REPLY };
   }
 }
 
@@ -76,7 +75,8 @@ async function buildTutorMessages(question, courseId) {
       { role: "user", content: question },
     ],
     retrieval: { chunks: notes.chunks, covered: notes.covered },
+    fixedReply: notes.fixedReply,
   };
 }
 
-module.exports = { buildTutorMessages, getCourseContext, NOT_COVERED_OPENING };
+module.exports = { buildTutorMessages, getCourseContext };

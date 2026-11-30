@@ -33,7 +33,7 @@ services:
       REDIS_PORT: "6379"
       ELASTICSEARCH_NODE: http://elasticsearch:9200
       CLIENT_URL: http://localhost:8080
-      LLM_BASE_URL: http://host.docker.internal:11434/v1
+
     ports:
       - "5001:5001"
     depends_on:

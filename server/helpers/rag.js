@@ -1,6 +1,6 @@
 // RAG helpers. Step R3: split long text into overlapping chunks.
 const { esClient } = require("./elasticsearch");
-const { client: llm, EMBED_MODEL } = require("./llm");
+const { embedClient: llm, EMBED_MODEL, QUERY_PREFIX, EMBED_OPTIONS } = require("./llm");
 const CHUNK_WORDS = 150; // big enough for a complete idea, small enough for one clear meaning
 const OVERLAP_WORDS = 30; // each chunk repeats the end of the previous one, so ideas aren't cut in half
 // Best chunk must score at least this to count as "the notes cover the question".
@@ -27,7 +27,8 @@ const RAG_INDEX = "course_chunks";
 async function searchChunks(question, courseId, k = 4) {
   const response = await llm.embeddings.create({
     model: EMBED_MODEL,
-    input: `search_query: ${question}`,
+    input: `${QUERY_PREFIX}${question}`,
+    ...EMBED_OPTIONS,
   });
   const queryVector = response.data[0].embedding;
 

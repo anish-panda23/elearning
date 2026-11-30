@@ -48,16 +48,14 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 20
-      ollama:
-        image: ollama/ollama:latest
-        ports:
-          - 11434:11434
+     
 
     env:
       ELASTICSEARCH_NODE: http://localhost:9200
-      LLM_BASE_URL: http://localhost:11434/v1
-      LLM_API_KEY: ollama
-      LLM_EMBED_MODEL: nomic-embed-text
+      EMBED_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai/
+      EMBED_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      LLM_EMBED_MODEL: gemini-embedding-001
+      RAG_MIN_SCORE: "0.792"
 
     defaults:
       run:
@@ -75,11 +73,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Only the small embedding model is needed: retrieval eval never calls the chat model
-      - name: Pull embedding model
-        run: |
-          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
-          curl -sf http://localhost:11434/api/pull -d '{"name":"nomic-embed-text","stream":false}'
+      # # Only the small embedding model is needed: retrieval eval never calls the chat model
+      # - name: Pull embedding model
+      #   run: |
+      #     for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
+      #     curl -sf http://localhost:11434/api/pull -d '{"name":"nomic-embed-text","stream":false}'
 
       - name: Build the vector index from the course notes
         run: |

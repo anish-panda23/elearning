@@ -13,7 +13,7 @@ const path = require("path");
 const mongoose = require("mongoose");
 const OpenAI = require("openai");
 const { client, MODEL } = require("../helpers/llm");
-const { buildTutorMessages, NOT_COVERED_OPENING } = require("../helpers/tutor");
+const { buildTutorMessages } = require("../helpers/tutor");
 
 const TARGETS = { notCoveredHonesty: 0.9, keyPointRecall: 0.7, groundedness: 3.5 };
 const ANSWER_MAX_TOKENS = 700; // production allows 1200; shorter keeps CPU runs practical
@@ -71,10 +71,10 @@ async function main() {
 
   for (const [i, item] of dataset.entries()) {
     process.stdout.write(`[${i + 1}/${dataset.length}] ${item.question} ... `);
-    const { messages, retrieval } = await buildTutorMessages(item.question, item.courseId);
+    const { messages, retrieval, fixedReply } = await buildTutorMessages(item.question, item.courseId);
 
     const started = Date.now();
-    const completion = await client.chat.completions.create({
+   const completion = fixedReply ? { choices: [{ message: { content: fixedReply } }] } : await client.chat.completions.create({
       model: MODEL,
       temperature: 0.2,
       max_tokens: ANSWER_MAX_TOKENS,
