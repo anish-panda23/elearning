@@ -221,7 +221,11 @@ const handleAICourseAskStream = async (req, res) => {
   res.on("close", () => abortController.abort());
 
   try {
-    const { messages } = await buildTutorMessages(question, courseId);
+        const { messages, fixedReply } = await buildTutorMessages(question, courseId);
+    if (fixedReply) {
+      send(fixedReply, true);
+      return res.end();
+    }
     const stream = await client.chat.completions.create({
       model: MODEL,
       stream: true,

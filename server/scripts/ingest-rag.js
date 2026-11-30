@@ -2,7 +2,7 @@ require("dotenv").config();
 const fs= require("fs");
 const path = require("path");
 const { Client }= require("@elastic/elasticsearch");
-const { client: llm,EMBED_MODEL }= require("../helpers/llm");
+const { embedClient: llm, EMBED_MODEL, DOCUMENT_PREFIX, EMBED_OPTIONS } = require("../helpers/llm");
 const { chunkText } = require("../helpers/rag");
 
 const es = new Client({ node: process.env.ELASTICSEARCH_NODE || "http://localhost:9200" });
@@ -21,9 +21,10 @@ async function ingestFile(courseId, filePath, fileName) {
   const lectureTitle = titleFromFileName(fileName);
   const chunks = chunkText(text);
 
-  const response = await llm.embeddings.create({
+    const response = await llm.embeddings.create({
     model: EMBED_MODEL,
-    input: chunks.map((chunk) => `search_document: ${chunk}`),
+    input: chunks.map((chunk) => `${DOCUMENT_PREFIX}${chunk}`),
+    ...EMBED_OPTIONS,
   });
 
   const operations = chunks.flatMap((chunk, i) => [
