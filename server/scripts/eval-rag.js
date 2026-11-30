@@ -12,7 +12,9 @@ const { EMBED_MODEL } = require("../helpers/llm");
 
 const TARGETS = { hitRate: 0.85, mrr: 0.7, coverageAccuracy: 0.85 };
 const K = 4;
-const DATASET = path.join(__dirname, "../eval/rag-dataset.json");
+const HOLDOUT = process.argv.includes("--holdout");
+const DATASET = path.join(__dirname, "../eval", HOLDOUT ? "rag-holdout.json" : "rag-dataset.json");
+const REPORT_NAME = HOLDOUT ? "retrieval-holdout.json" : "retrieval-latest.json";
 const REPORT_DIR = path.join(__dirname, "../eval/reports");
 
 async function evaluate() {
@@ -107,8 +109,8 @@ async function main() {
   const report = await evaluate();
   printReport(report);
   fs.mkdirSync(REPORT_DIR, { recursive: true });
-  fs.writeFileSync(path.join(REPORT_DIR, "retrieval-latest.json"), JSON.stringify(report, null, 2));
-  console.log(`\nReport saved to eval/reports/retrieval-latest.json`);
+    fs.writeFileSync(path.join(REPORT_DIR, REPORT_NAME), JSON.stringify(report, null, 2));
+  console.log(`\nReport saved to eval/reports/${REPORT_NAME}`);
   process.exit(report.passed ? 0 : 1);
 }
 
