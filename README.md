@@ -6,7 +6,7 @@ A full-stack e-learning platform for students, instructors and admins: course cr
 
 ## Highlights
 
-- **AI tutor with RAG** — lecture notes are chunked, embedded and stored as vectors in Elasticsearch. On course pages, each question runs a course-filtered vector search; the tutor is instructed to answer only from the course details and retrieved notes, and low-scoring questions get a fixed "not covered" reply.
+- **AI tutor with RAG** — lecture notes are chunked, embedded and stored as vectors in Qdrant. On course pages, each question runs a course-filtered vector search; the tutor is instructed to answer only from the course details and retrieved notes, and low-scoring questions get a fixed "not covered" reply.
 - **Groq + Gemini** — Groq (`openai/gpt-oss-20b`) writes the answers and Gemini (`gemini-embedding-001`, 768 dimensions) creates the embeddings. Both use OpenAI-compatible APIs. A new embedding model needs new vectors and a new cutoff, and may need code changes.
 - **LLMOps: evaluation + quality gate** — a labelled question set, retrieval metrics (hit rate, MRR, coverage accuracy), LLM-as-judge answer grading, and a GitHub Actions workflow that fails when retrieval quality drops.
 - **Payments** — Stripe Checkout and PayPal, with signed webhooks and idempotent order finalization (demo mode when no keys are set).
@@ -25,13 +25,13 @@ flowchart LR
   subgraph Ingest["Ingest (run when notes change)"]
     A[rag-docs/&lt;courseId&gt;/*.md] --> B[chunkText<br/>150 words, 30 overlap]
     B --> C[Gemini embeddings<br/>768-dim vectors]
-    C --> D[(Elasticsearch<br/>course_chunks)]
+    C --> D[(Qdrant<br/>course_chunks)]
   end
   subgraph Answer["Answer (every question)"]
     Q[Student question<br/>+ courseId] --> E[Embed question]
     E --> F[kNN search, top 4<br/>filtered by courseId]
     D --> F
-    F --> G{best score ≥ 0.792?}
+    F --> G{best score ≥ 0.794?}
     G -- yes --> H[Answer only from notes]
     G -- no --> I[Fixed reply:<br/>'not covered']
     H --> J[gpt-oss-20b via Groq]
@@ -40,9 +40,9 @@ flowchart LR
   end
 ```
 
-**Ingest** (`npm run rag:ingest`): notes in `server/rag-docs/<courseId>/` are split into overlapping 150-word chunks, embedded with `gemini-embedding-001` and bulk-stored in the `course_chunks` index (`dense_vector`, 768 dims, cosine, HNSW). Re-running replaces a course's chunks, so there are no duplicates.
+**Ingest** (`npm run rag:ingest`): notes in `server/rag-docs/<courseId>/` are split into overlapping 150-word chunks, embedded with `gemini-embedding-001`, and stored in the Qdrant `course_chunks` collection (768 dimensions, cosine). Each point also stores its course ID, lecture title and text. Re-running ingest replaces a course's chunks.
 
-**Answer**: Gemini embeds the question, and a kNN search returns the 4 closest chunks **from that course only**. If the best score is below 0.792, the server sends a fixed "not covered" reply without calling Groq. Otherwise, Groq is told to answer only from the course details and notes. If search fails, the student is told the notes are unavailable. Pages without a course still give general answers. Replies are sent over Server-Sent Events, and the chat displays them as markdown.
+**Answer**: Gemini embeds the question, and a kNN search returns the 4 closest chunks **from that course only**. Qdrant's cosine score is converted to `(1 + cosine) / 2`, the scale used before. If the best score is below 0.794, the server sends a fixed "not covered" reply without calling Groq. Otherwise, Groq is told to answer only from the course details and notes. If search fails, the student is told the notes are unavailable. Pages without a course still give general answers. Replies are sent over Server-Sent Events, and the chat displays them as markdown.
 
 ### AI features
 - **Tutor chat** — course-aware, detailed by default and short on request, streamed token by token, cancelled when the student leaves.
@@ -61,7 +61,7 @@ The tutor's quality is measured, not guessed. The chat and the evaluations share
 | `server/eval/rag-dataset.json` | 22 labelled questions: 17 covered (many paraphrased, so keyword overlap doesn't help) and 5 not covered (off-topic, plus a question asked in the wrong course) |
 | `npm run eval:retrieval` | **Hit rate @4**, **MRR** and **coverage accuracy** of the threshold; saves a JSON report; exit code 1 below target |
 | `npm run eval:answers` | Generates real answers and grades them: "not covered" honesty (deterministic check), **key-point recall** and **groundedness (1–5)** via LLM-as-judge; supports an independent judge model through `JUDGE_BASE_URL` / `JUDGE_MODEL` |
-| `.github/workflows/rag-eval.yml` | On changes to RAG code, notes or the dataset: starts Elasticsearch, uses Gemini embeddings, rebuilds the index, runs the retrieval eval and uploads the report |
+| `.github/workflows/rag-eval.yml` | On changes to RAG code, notes or the dataset: starts Qdrant, uses Gemini embeddings, rebuilds the index, runs the retrieval eval and uploads the report |
 
 ### Earlier result: nomic-embed-text
 
@@ -74,14 +74,18 @@ The first evaluation showed retrieval was perfect but the relevance threshold wa
 
 A keyword (BM25) hybrid was also tested and did not separate covered from uncovered questions better, so it was not added. Reports are in `server/eval/reports/`.
 
-### Current result: Gemini embeddings
+### Gemini embeddings with Elasticsearch
 
 | Cutoff | Hit rate @4 | MRR | Coverage accuracy |
 |---|---|---|---|
 | 0.80 | 100% | 1.00 | 91% (20 of 22) |
-| **0.792 (current)** | **100%** | **1.00** | **95% (21 of 22)** |
+| **0.792** | **100%** | **1.00** | **95% (21 of 22)** |
 
-The 0.792 cutoff was chosen using these same 22 questions, so it still needs testing on new ones. The GitHub check tests Gemini search, but not Groq's answers. The full answer evaluation hasn't been completed yet.
+### Current result: Gemini embeddings with Qdrant
+
+Moving to Qdrant didn't change any of the 22 decisions or rankings. Scores moved by up to 0.0028, which left one off-topic question only 0.0003 below the old cutoff. The cutoff is now **0.794**, near the middle of the new gap (0.7917 to 0.7969). The results are still a 100% hit rate, 1.00 MRR and 95% coverage accuracy (21 of 22).
+
+The cutoff was chosen using these same 22 questions, so it still needs testing on new ones. The GitHub check tests Gemini and Qdrant search, but not Groq's answers.
 
 ---
 
@@ -117,7 +121,7 @@ The 0.792 cutoff was chosen using these same 22 questions, so it still needs tes
 | Frontend | React, Vite, Tailwind CSS, Radix UI, React Router, react-markdown, Vitest |
 | Backend | Node.js, Express, MongoDB, Mongoose, Jest, Supertest |
 | AI / LLM | Groq (`openai/gpt-oss-20b`), Gemini (`gemini-embedding-001`), OpenAI SDK (OpenAI-compatible API), Server-Sent Events |
-| Search & RAG | Elasticsearch 8 (`dense_vector`, kNN, BM25), Redis |
+| Search & RAG | Qdrant (vector search), Elasticsearch 8 (course catalog), Redis |
 | LLMOps | Labelled eval dataset, retrieval metrics, LLM-as-judge, GitHub Actions quality gate |
 | Jobs & email | BullMQ, Nodemailer |
 | Payments | Stripe Checkout, PayPal |
@@ -141,13 +145,14 @@ elearning/
 │   ├── controllers/          # incl. ai-controller (chat, quiz, smart search)
 │   ├── helpers/
 │   │   ├── llm.js            # Groq chat client + Gemini embedding client
+│   │   ├── qdrant.js         # Qdrant vector database client
 │   │   ├── rag.js            # chunking, vector search, relevance threshold
 │   │   └── tutor.js          # prompt builder shared by chat and evals
 │   ├── rag-docs/<courseId>/  # lecture notes used by RAG
 │   ├── eval/                 # dataset + evaluation reports
 │   ├── scripts/              # create-rag-index, ingest-rag, eval-rag, eval-answers, make-admin
 │   └── tests/
-└── docker-compose.yml        # Redis, Elasticsearch, server, client
+└── docker-compose.yml        # Redis, Elasticsearch, Qdrant, server, client
 ```
 
 ---
@@ -178,7 +183,8 @@ LLM_MODEL=openai/gpt-oss-20b
 EMBED_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
 EMBED_API_KEY=
 LLM_EMBED_MODEL=gemini-embedding-001
-RAG_MIN_SCORE=0.792
+QDRANT_URL=http://localhost:6333
+RAG_MIN_SCORE=0.794
 
 # Payments (empty = demo mode)
 STRIPE_SECRET_KEY=
@@ -204,8 +210,8 @@ Never commit `.env` files; they are git-ignored.
 git clone <repository-url> && cd elearning
 cd server && npm install && cd ../client && npm install && cd ..
 
-# 2. Infrastructure (Redis + Elasticsearch)
-docker compose up -d redis elasticsearch
+# 2. Infrastructure (Redis, Elasticsearch and Qdrant)
+docker compose up -d redis elasticsearch qdrant
 
 # 3. Copy server/.env.example to server/.env, then add your settings and API keys
 
@@ -234,7 +240,7 @@ cd server && npm run eval:answers     # answer quality with LLM-as-judge (uses A
 
 ## Challenges Solved
 
-- **Keeping answers tied to course notes** — vector search always returns results, so code checks a relevance cutoff first. The cutoff is tuned separately for each embedding model (0.792 for Gemini).
+- **Keeping answers tied to course notes** — vector search always returns results, so code checks a relevance cutoff first. The cutoff is tuned separately for each embedding model (0.794 for Gemini with Qdrant).
 - **One source of truth for prompts** — chat and evaluations share the same prompt builder, so evaluations test production behaviour.
 - **Streaming reliability** — SSE messages split across network chunks were silently dropped; fixed with a buffered parser.
 - **Docker networking to a host model** — in the earlier Ollama setup, containers reached Ollama through `host.docker.internal`, with `host-gateway` for Linux.
@@ -246,9 +252,9 @@ cd server && npm run eval:answers     # answer quality with LLM-as-judge (uses A
 
 ## Resume Summary
 
-Built a full-stack e-learning platform (React, Node.js, Express, MongoDB, Docker) with an **AI tutor using retrieval-augmented generation**: lecture notes are chunked, embedded with Gemini and stored as dense vectors in **Elasticsearch**; questions run a course-filtered **kNN search** and a Groq-hosted LLM (`openai/gpt-oss-20b`) is instructed to answer from the retrieved notes, streamed over SSE. Added a **retrieval evaluation** (labelled dataset, hit rate, MRR and coverage accuracy) that runs in **GitHub Actions**; compared cutoffs after moving to Gemini, raising coverage accuracy from 91% to 95% on a 22-question tuning set. Also integrated Stripe and PayPal payments, a faceted catalog, an admin dashboard, queued email notifications and 2FA.
+Built a full-stack e-learning platform (React, Node.js, Express, MongoDB, Docker) with an **AI tutor using retrieval-augmented generation**: lecture notes are chunked, embedded with Gemini and stored as vectors in **Qdrant**; questions run a course-filtered **kNN search** and a Groq-hosted LLM (`openai/gpt-oss-20b`) is instructed to answer from the retrieved notes, streamed over SSE. Added a **retrieval evaluation** (labelled dataset, hit rate, MRR and coverage accuracy) that runs in **GitHub Actions**; compared cutoffs after moving to Gemini, raising coverage accuracy from 91% to 95% on a 22-question tuning set. Also integrated Stripe and PayPal payments, a faceted catalog, an admin dashboard, queued email notifications and 2FA.
 
-**Skills:** RAG, vector search, embeddings, prompt engineering, LLM evaluation, LLM-as-judge, CI quality gates, React, Node.js, Express, MongoDB, Elasticsearch, Redis, BullMQ, Stripe, Docker, GitHub Actions.
+**Skills:** RAG, Qdrant, vector search, embeddings, prompt engineering, LLM evaluation, LLM-as-judge, CI quality gates, React, Node.js, Express, MongoDB, Elasticsearch, Redis, BullMQ, Stripe, Docker, GitHub Actions.
 
 ---
 

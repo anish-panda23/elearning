@@ -1,5 +1,5 @@
 // RAG helpers. Step R3: split long text into overlapping chunks.
-const { esClient } = require("./elasticsearch");
+const { qdrant, COLLECTION } = require("./qdrant");
 const { embedClient: llm, EMBED_MODEL, QUERY_PREFIX, EMBED_OPTIONS } = require("./llm");
 const CHUNK_WORDS = 150; // big enough for a complete idea, small enough for one clear meaning
 const OVERLAP_WORDS = 30; // each chunk repeats the end of the previous one, so ideas aren't cut in half
@@ -22,7 +22,6 @@ function chunkText(text) {
 
   return chunks;
 }
-const RAG_INDEX = "course_chunks";
 
 async function searchChunks(question, courseId, k = 4) {
   const response = await llm.embeddings.create({
@@ -32,22 +31,18 @@ async function searchChunks(question, courseId, k = 4) {
   });
   const queryVector = response.data[0].embedding;
 
-  const result = await esClient.search({
-    index: RAG_INDEX,
-    knn: {
-      field: "embedding",
-      query_vector: queryVector,
-      k,
-      num_candidates: 50,
-      filter: { term: { courseId } },
-    },
-    _source: ["lectureTitle", "text", "chunkIndex"],
+  const result = await qdrant.query(COLLECTION, {
+    query: queryVector,
+    filter: { must: [{ key: "courseId", match: { value: courseId } }] },
+    limit: k,
+    with_payload: ["lectureTitle", "text"],
   });
 
-  return result.hits.hits.map((hit) => ({
-    score: hit._score,
-    lectureTitle: hit._source.lectureTitle,
-    text: hit._source.text,
+  return result.points.map((point) => ({
+    // Qdrant returns raw cosine. Use Elasticsearch's scale, (1 + cosine) / 2, so cutoffs stay comparable.
+    score: (1 + point.score) / 2,
+    lectureTitle: point.payload.lectureTitle,
+    text: point.payload.text,
   }));
 }
 

@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - "server/helpers/rag.js"
+      - "server/helpers/qdrant.js"
+      - "server/package-lock.json"
       - "server/helpers/tutor.js"
       - "server/helpers/llm.js"
       - "server/rag-docs/**"
@@ -19,6 +21,8 @@ on:
     branches: [master]
     paths:
       - "server/helpers/rag.js"
+      - "server/helpers/qdrant.js"
+      - "server/package-lock.json"
       - "server/helpers/tutor.js"
       - "server/helpers/llm.js"
       - "server/rag-docs/**"
@@ -35,27 +39,17 @@ jobs:
     timeout-minutes: 20
 
     services:
-      elasticsearch:
-        image: docker.elastic.co/elasticsearch/elasticsearch:8.15.3
-        env:
-          discovery.type: single-node
-          xpack.security.enabled: "false"
-          ES_JAVA_OPTS: -Xms512m -Xmx512m
+      qdrant:
+        image: qdrant/qdrant:v1.20.2
         ports:
-          - 9200:9200
-        options: >-
-          --health-cmd "curl -s http://localhost:9200/_cluster/health || exit 1"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 20
-     
+          - 6333:6333
 
     env:
-      ELASTICSEARCH_NODE: http://localhost:9200
+      QDRANT_URL: http://localhost:6333
       EMBED_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai/
       EMBED_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       LLM_EMBED_MODEL: gemini-embedding-001
-      RAG_MIN_SCORE: "0.792"
+      RAG_MIN_SCORE: "0.794"
 
     defaults:
       run:
@@ -73,11 +67,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # # Only the small embedding model is needed: retrieval eval never calls the chat model
-      # - name: Pull embedding model
-      #   run: |
-      #     for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
-      #     curl -sf http://localhost:11434/api/pull -d '{"name":"nomic-embed-text","stream":false}'
+      - name: Wait for Qdrant
+        run: curl -sf --retry 30 --retry-delay 2 --retry-all-errors http://localhost:6333/readyz
 
       - name: Build the vector index from the course notes
         run: |
