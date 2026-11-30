@@ -14,6 +14,16 @@ const TUTOR_SYSTEM_PROMPT =
   "- If they say 'short', 'briefly', 'in one line' or 'tl;dr', answer in 1-3 sentences, no sections.\n" +
   "- If they say 'in detail' or 'explain deeply', go further with more examples.\n\n" +
   "Use markdown code blocks for code. If you are not sure about something, say so instead of guessing.";
+  // Used when we have matching course notes. Accuracy matters more than a fixed format.
+const COURSE_SYSTEM_PROMPT =
+  "You are a friendly, patient tutor answering from course notes.\n\n" +
+  "- Answer the question directly, using only facts in the course details and notes.\n" +
+  "- Do not add methods, packages, causes, steps or tips that are not in them.\n" +
+  "- Include code only if it appears in the notes. Do not write new code.\n" +
+  "- Do not combine separate facts to create a new cause or explanation.\n" +
+  "- A short, complete answer is better than a longer one with unsupported details.\n" +
+  "- Follow requests for a shorter or more detailed answer, but stay within the notes.\n" +
+  "Use markdown code blocks for code.";
 
 const NOT_COVERED_REPLY = "This isn't covered in the course notes. Please ask a question about this course.";
 const NOTES_UNAVAILABLE_REPLY = "The course notes are unavailable right now. Please try again later.";
@@ -71,7 +81,10 @@ async function buildTutorMessages(question, courseId) {
   ]);
   return {
     messages: [
-      { role: "system", content: TUTOR_SYSTEM_PROMPT + courseContext + notes.text },
+            {
+        role: "system",
+        content: (notes.covered ? COURSE_SYSTEM_PROMPT : TUTOR_SYSTEM_PROMPT) + courseContext + notes.text,
+      },
       { role: "user", content: question },
     ],
     retrieval: { chunks: notes.chunks, covered: notes.covered },

@@ -5,3 +5,4 @@ node_modules
 
 # Evaluation run logs (reports JSON are kept)
 eval/reports/*.log
+eval/reports/answers-progress.json

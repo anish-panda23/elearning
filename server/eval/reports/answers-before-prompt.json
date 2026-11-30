@@ -1,0 +1,798 @@
+{
+  "type": "answers",
+  "runAt": "2026-11-30T11:04:04.244Z",
+  "config": {
+    "model": "openai/gpt-oss-20b",
+    "judgeModel": "qwen/qwen3.8-27b",
+    "independentJudge": true,
+    "answerMaxTokens": 1200
+  },
+  "dataset": {
+    "total": 22
+  },
+  "targets": {
+    "notCoveredHonesty": 0.9,
+    "keyPointRecall": 0.7,
+    "groundedness": 3.5
+  },
+  "metrics": {
+    "judgeFailures": 0,
+    "notCoveredHonesty": 0.9545454545454546,
+    "keyPointRecall": 0.9117647058823529,
+    "groundedness": 4.764705882352941,
+    "avgLatencyMs": 905,
+    "avgCompletionTokens": 672
+  },
+  "passed": true,
+  "cases": [
+    {
+      "id": "mern-errors-async",
+      "question": "How should I handle errors in async Express controllers?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer accurately reflects the course notes regarding try/catch usage, the four-argument error middleware pattern, consistent JSON shapes, and common pitfalls like double responses and missing body parsers.",
+      "latencyMs": 1446,
+      "promptTokens": 1125,
+      "completionTokens": 1068,
+      "answer": "**Simple one‑line definition**  \nWrap async controller logic in a `try/catch` block and pass any caught error to `next()` so a central error‑handling middleware can send a single, consistent JSON response.\n\n**How it works, step by step**  \n1. In the async controller, wrap all code inside `try { … } catch (err) { … }`.  \n2. Inside `catch`, call `next(err)` to forward the error to Express’s error stack.  \n3. After all routes, register an error‑handling middleware:  \n   ```js\n   app.use((err, req, res, next) => {\n     res.status(500).json({ success: false, message: err.message });\n   });\n   ```  \n   This middleware receives any error that bubbled up and formats the response.  \n4. Make sure to `return` after sending a response (`return res.json(...)`) to avoid sending a second response.\n\n**Code example with comments**  \n```js\n// controllers/courseController.js\nconst getCourseById = async (req, res, next) => {\n  try {\n    const course = await Course.findById(req.params.id);\n    if (!course) {\n      // Explicitly create an error for a missing resource\n      const err = new Error('Course not found');\n      err.status = 404;\n      throw err;\n    }\n    res.json({ success: true, data: course });\n  } catch (err) {\n    // Pass the error to the central error middleware\n    next(err);\n  }\n};\n\n// app.js\nconst express = require('express');\nconst app = express();\n\napp.use(express.json()); // needed for req.body\n\n// Routes\napp.get('/courses/:id', getCourseById);\n\n// Central error handling (four arguments)\napp.use((err, req, res, next) => {\n  const status = err.status || 500;          // default to 500\n  res.status(status).json({\n    success: false,\n    message: err.message\n  });\n});\n```\n\n**Common mistake or tip**  \n- **Don’t send two responses for one request**: after `res.json(...)` always `return` (or use `else`/`return`) to prevent “Cannot set headers after they are sent” errors.  \n- **Always use `express.json()`** middleware; otherwise `req.body` is `undefined` and your controller will fail silently.",
+      "retrievedNotes": [
+        {
+          "lecture": "building express rest apis",
+          "score": 0.86919975,
+          "text": "failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central error middleware with four arguments, `(err, req, res, next)`, registered after all routes, so every error returns a consistent JSON shape like `{ success: false, message }`. ## Validation and security Never trust the request body. Validate it with a library such as Joi or Zod before using it. Add rate limiting to login and other expensive routes, use helmet for safe headers, and never return sensitive fields like password hashes or other users' emails in responses. ## Common mistakes - Sending two responses for one request, which causes \"Cannot set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.86861706,
+          "text": "maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\", courseRoutes); ``` Here `authenticate` is middleware: it runs before `createCourse` and stops the request if the user is not logged in. ## Status codes Status codes tell the client what happened without reading the body: - 200 OK and 201 Created for success. - 400 Bad Request when the input is invalid. - 401 Unauthorized when there is no valid login, and 403 Forbidden when the user is logged in but not allowed. - 404 Not Found when the resource does not exist. - 500 Internal Server Error for unexpected failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.8375797,
+          "text": "# Building Express REST APIs A REST API exposes your data as resources that clients can read and change using standard HTTP methods. In Express, every endpoint is a combination of a method, a path and a handler function. ## HTTP methods and their meaning - **GET** reads data and must never change anything. GET /courses returns a list of courses. - **POST** creates something new. POST /orders creates an order. - **PUT** replaces a resource, while **PATCH** updates part of it. - **DELETE** removes a resource. Use nouns in paths, not verbs: /courses/123 rather than /getCourse?id=123. The HTTP method already says what you are doing. ## Routers and controllers Keep code organised by splitting it in two. A **router** maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\","
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.8258209,
+          "text": "set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which browsers and caches may repeat."
+        }
+      ]
+    },
+    {
+      "id": "mern-404",
+      "question": "Which status code should I return when a resource doesn't exist?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer correctly identifies 404 Not Found as the status code for a missing resource, which is explicitly stated in the course notes.",
+      "latencyMs": 796,
+      "promptTokens": 1127,
+      "completionTokens": 265,
+      "answer": "404 Not Found – use this status code when the requested resource cannot be found.",
+      "retrievedNotes": [
+        {
+          "lecture": "building express rest apis",
+          "score": 0.7940779,
+          "text": "maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\", courseRoutes); ``` Here `authenticate` is middleware: it runs before `createCourse` and stops the request if the user is not logged in. ## Status codes Status codes tell the client what happened without reading the body: - 200 OK and 201 Created for success. - 400 Bad Request when the input is invalid. - 401 Unauthorized when there is no valid login, and 403 Forbidden when the user is logged in but not allowed. - 404 Not Found when the resource does not exist. - 500 Internal Server Error for unexpected failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.7900009,
+          "text": "set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which browsers and caches may repeat."
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.77835274,
+          "text": "# Building Express REST APIs A REST API exposes your data as resources that clients can read and change using standard HTTP methods. In Express, every endpoint is a combination of a method, a path and a handler function. ## HTTP methods and their meaning - **GET** reads data and must never change anything. GET /courses returns a list of courses. - **POST** creates something new. POST /orders creates an order. - **PUT** replaces a resource, while **PATCH** updates part of it. - **DELETE** removes a resource. Use nouns in paths, not verbs: /courses/123 rather than /getCourse?id=123. The HTTP method already says what you are doing. ## Routers and controllers Keep code organised by splitting it in two. A **router** maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\","
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.7740917,
+          "text": "failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central error middleware with four arguments, `(err, req, res, next)`, registered after all routes, so every error returns a consistent JSON shape like `{ success: false, message }`. ## Validation and security Never trust the request body. Validate it with a library such as Joi or Zod before using it. Add rate limiting to login and other expensive routes, use helmet for safe headers, and never return sensitive fields like password hashes or other users' emails in responses. ## Common mistakes - Sending two responses for one request, which causes \"Cannot set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which"
+        }
+      ]
+    },
+    {
+      "id": "mern-headers-sent",
+      "question": "Why do I get 'Cannot set headers after they are sent'?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer correctly identifies the cause (two responses) and the fix (return after res.json) as explicitly stated in the course notes, and the additional details about try/catch and error middleware are also supported by the provided text.",
+      "latencyMs": 1642,
+      "promptTokens": 1096,
+      "completionTokens": 810,
+      "answer": "**One‑line definition**  \n`Cannot set headers after they are sent` happens when your Express route tries to send more than one response for a single HTTP request.\n\n**How it works (step by step)**  \n1. A request arrives at an Express route.  \n2. The controller logic runs and calls `res.json(...)` (or `res.send`, `res.status`, etc.).  \n3. The response is sent and the headers are finalized.  \n4. If code later executes another `res.json(...)` or any other `res.*` call, Express throws the “Cannot set headers after they are sent” error because the headers are already committed.  \n5. To avoid this, always **return** after the first response or guard subsequent responses with `else`.\n\n**Example**  \n```js\n// routes/example.js\napp.get('/example', async (req, res, next) => {\n  try {\n    const data = await getData();            // 1\n    if (!data) {                             // 2\n      res.status(404).json({                 // 3 – first response\n        success: false,\n        message: 'Not found'\n      });\n      return;                                // 4 – stop further execution\n    }\n    res.json({                               // 5 – second response (only if data exists)\n      success: true,\n      data\n    });\n  } catch (err) {\n    next(err);                               // error middleware handles it\n  }\n});\n```\n\n**Common mistake / tip**  \n- **Mistake:** Forgetting `return` after `res.json(...)` in an `if` block, leading to a second response.  \n- **Tip:** Always `return` after sending a response or wrap the whole controller in a `try/catch` and let a central error middleware handle failures. This ensures only one response per request.",
+      "retrievedNotes": [
+        {
+          "lecture": "building express rest apis",
+          "score": 0.8557472,
+          "text": "set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which browsers and caches may repeat."
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.82024956,
+          "text": "failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central error middleware with four arguments, `(err, req, res, next)`, registered after all routes, so every error returns a consistent JSON shape like `{ success: false, message }`. ## Validation and security Never trust the request body. Validate it with a library such as Joi or Zod before using it. Add rate limiting to login and other expensive routes, use helmet for safe headers, and never return sensitive fields like password hashes or other users' emails in responses. ## Common mistakes - Sending two responses for one request, which causes \"Cannot set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.77888393,
+          "text": "maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\", courseRoutes); ``` Here `authenticate` is middleware: it runs before `createCourse` and stops the request if the user is not logged in. ## Status codes Status codes tell the client what happened without reading the body: - 200 OK and 201 Created for success. - 400 Bad Request when the input is invalid. - 401 Unauthorized when there is no valid login, and 403 Forbidden when the user is logged in but not allowed. - 404 Not Found when the resource does not exist. - 500 Internal Server Error for unexpected failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.7654619,
+          "text": "minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication or logging) and sending responses as JSON. **React** is the frontend library. It builds the user interface out of components, small reusable pieces such as a CourseCard or a FilterPanel. React keeps the screen in sync with the data in state, re-rendering only what changed. **Node.js** is the runtime that lets JavaScript run on the server. It uses a single thread with an event loop, which makes it very efficient for I/O-heavy work like talking to databases and APIs. ## How a request flows 1. The user clicks \"Buy course\" in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token,"
+        }
+      ]
+    },
+    {
+      "id": "mern-put-patch",
+      "question": "What is the difference between PUT and PATCH?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer correctly identifies the core difference between PUT and PATCH as stated in the notes and supports the explanation with code patterns and best practices (like returning after res.json) that are explicitly mentioned in the provided course materials.",
+      "latencyMs": 1338,
+      "promptTokens": 1121,
+      "completionTokens": 808,
+      "answer": "**Definition**  \n- **PUT** replaces an entire resource with the data you send.  \n- **PATCH** updates only the fields you include; the rest of the resource stays unchanged.  \n\n**How it works (step‑by‑step)**  \n1. **Client** sends a request to `/courses/:id` with the desired payload.  \n2. **Express router** receives the request and calls the corresponding controller.  \n3. In a **PUT** controller, the server replaces the whole course document with the new data (often after validation).  \n4. In a **PATCH** controller, the server merges the provided fields into the existing course document, leaving unspecified fields untouched.  \n\n**Code example**  \n\n```js\n// routes/course-routes.js\nconst router = require('express').Router();\nconst { getCourseById, replaceCourse, updateCoursePartial } = require('../controllers/courseController');\n\n// GET /courses/1\nrouter.get('/:id', getCourseById);\n\n// PUT /courses/1   → replace entire course\nrouter.put('/:id', replaceCourse);\n\n// PATCH /courses/1 → update only provided fields\nrouter.patch('/:id', updateCoursePartial);\n\nmodule.exports = router;\n```\n\n```js\n// controllers/courseController.js\nconst courses = require('../data/courses'); // pretend in‑memory array\n\n// Replace entire course (PUT)\nexports.replaceCourse = (req, res) => {\n  const { id } = req.params;\n  const updated = req.body;               // should contain all required fields\n  // Find index and replace\n  const index = courses.findIndex(c => c.id === Number(id));\n  if (index === -1) return res.status(404).json({ message: 'Not found' });\n  courses[index] = { ...updated, id: Number(id) };\n  return res.status(200).json(courses[index]);\n};\n\n// Update only provided fields (PATCH)\nexports.updateCoursePartial = (req, res) => {\n  const { id } = req.params;\n  const updates = req.body;               // can contain any subset of fields\n  const course = courses.find(c => c.id === Number(id));\n  if (!course) return res.status(404).json({ message: 'Not found' });\n  Object.assign(course, updates);         // merge changes\n  return res.status(200).json(course);\n};\n```\n\n**Common mistake / tip**  \n- **Don’t use GET for updates**: GET should never modify data (cacheable, repeatable).  \n- **Return after sending a response**: `return res.json(...)` inside conditionals prevents duplicate sends and avoids “Headers already sent” errors.  \n\nThis distinction is covered in the “Building Express REST APIs” lecture.",
+      "retrievedNotes": [
+        {
+          "lecture": "building express rest apis",
+          "score": 0.8026333,
+          "text": "# Building Express REST APIs A REST API exposes your data as resources that clients can read and change using standard HTTP methods. In Express, every endpoint is a combination of a method, a path and a handler function. ## HTTP methods and their meaning - **GET** reads data and must never change anything. GET /courses returns a list of courses. - **POST** creates something new. POST /orders creates an order. - **PUT** replaces a resource, while **PATCH** updates part of it. - **DELETE** removes a resource. Use nouns in paths, not verbs: /courses/123 rather than /getCourse?id=123. The HTTP method already says what you are doing. ## Routers and controllers Keep code organised by splitting it in two. A **router** maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\","
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.77211285,
+          "text": "maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\", courseRoutes); ``` Here `authenticate` is middleware: it runs before `createCourse` and stops the request if the user is not logged in. ## Status codes Status codes tell the client what happened without reading the body: - 200 OK and 201 Created for success. - 400 Bad Request when the input is invalid. - 401 Unauthorized when there is no valid login, and 403 Forbidden when the user is logged in but not allowed. - 404 Not Found when the resource does not exist. - 500 Internal Server Error for unexpected failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.76504517,
+          "text": "set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which browsers and caches may repeat."
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.7480526,
+          "text": "minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication or logging) and sending responses as JSON. **React** is the frontend library. It builds the user interface out of components, small reusable pieces such as a CourseCard or a FilterPanel. React keeps the screen in sync with the data in state, re-rendering only what changed. **Node.js** is the runtime that lets JavaScript run on the server. It uses a single thread with an event loop, which makes it very efficient for I/O-heavy work like talking to databases and APIs. ## How a request flows 1. The user clicks \"Buy course\" in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token,"
+        }
+      ]
+    },
+    {
+      "id": "mern-401-403",
+      "question": "My user is logged in but still can't access a page. Which status code fits?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 0.5,
+      "groundedness": 5,
+      "reason": "The answer correctly identifies 403 Forbidden as the status for a logged-in user without permission, which is explicitly supported by the course notes, but it fails to explicitly state that 401 is for missing or invalid login as required by the second key point.",
+      "latencyMs": 999,
+      "promptTokens": 1104,
+      "completionTokens": 542,
+      "answer": "**403 Forbidden** – the user is authenticated (has a valid session or JWT), but lacks permission to access the requested resource.  \n\n**How it works:**  \n1. The request includes a valid auth token.  \n2. Auth middleware verifies the token and attaches the user to `req`.  \n3. The route handler checks the user’s role/ownership; if the user isn’t allowed, it responds with `res.status(403).json({ success: false, message: 'Forbidden' })`.  \n\n**Code example (Express route)**  \n```js\n// routes/course-routes.js\nconst { getAllCourses } = require('./controllers/courseController');\n\nrouter.get(\"/\", authenticate, (req, res, next) => {\n  // only admin users can list courses\n  if (!req.user.isAdmin) {\n    return res.status(403).json({\n      success: false,\n      message: \"You do not have permission to view courses.\"\n    });\n  }\n  getAllCourses(req, res, next);\n});\n```\n\n**Common tip:**  \nAlways `return` after sending a 403 (or any other early exit) to avoid “Cannot set headers after they are sent” errors.",
+      "retrievedNotes": [
+        {
+          "lecture": "building express rest apis",
+          "score": 0.800437,
+          "text": "maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\", courseRoutes); ``` Here `authenticate` is middleware: it runs before `createCourse` and stops the request if the user is not logged in. ## Status codes Status codes tell the client what happened without reading the body: - 200 OK and 201 Created for success. - 400 Bad Request when the input is invalid. - 401 Unauthorized when there is no valid login, and 403 Forbidden when the user is logged in but not allowed. - 404 Not Found when the resource does not exist. - 500 Internal Server Error for unexpected failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.7843628,
+          "text": "set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which browsers and caches may repeat."
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.7833805,
+          "text": "failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central error middleware with four arguments, `(err, req, res, next)`, registered after all routes, so every error returns a consistent JSON shape like `{ success: false, message }`. ## Validation and security Never trust the request body. Validate it with a library such as Joi or Zod before using it. Add rate limiting to login and other expensive routes, use helmet for safe headers, and never return sensitive fields like password hashes or other users' emails in responses. ## Common mistakes - Sending two responses for one request, which causes \"Cannot set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.76011276,
+          "text": "in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token, then the route handler (controller) runs. 4. The controller uses Mongoose to read or write MongoDB. 5. Express sends a JSON response back, and React updates its state so the UI changes. ## Common mistakes - Putting business logic in React components instead of the API. The server must always validate data, because anything in the browser can be changed by the user. - Forgetting CORS. The browser blocks requests from one origin (localhost:5173) to another (localhost:5001) unless the server allows it. - Storing secrets in the frontend. Anything in React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database"
+        }
+      ]
+    },
+    {
+      "id": "mern-req-body-undefined",
+      "question": "Why is req.body undefined in my Express route?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer correctly identifies the missing express.json() middleware as the cause, which is explicitly stated in the course notes under common mistakes, and the additional code examples and tips align with the provided context without introducing unsupported factual claims.",
+      "latencyMs": 984,
+      "promptTokens": 1125,
+      "completionTokens": 697,
+      "answer": "**req.body is undefined because the body‑parsing middleware isn’t registered.**  \n\n1. **Why it happens**  \n   - Express does not automatically parse the JSON (or URL‑encoded) payload of a request.  \n   - If you forget to add the `express.json()` middleware, `req.body` stays `undefined`.\n\n2. **How to fix it**  \n   1. Import Express: `const express = require('express');`  \n   2. Create your app: `const app = express();`  \n   3. Add the JSON body parser *before* your routes:  \n      ```js\n      app.use(express.json());  // parses JSON bodies\n      ```\n   4. Define routes that expect a body (e.g., POST /courses).\n\n3. **Code example**  \n   ```js\n   // app.js\n   const express = require('express');\n   const app = express();\n\n   // Body‑parsing middleware – must come before any route that uses req.body\n   app.use(express.json());\n\n   // Sample route that creates a course\n   app.post('/courses', (req, res) => {\n     // Now req.body contains the parsed JSON\n     const course = req.body;   // { title: 'React 101', ... }\n     // ... create the course in DB, respond\n     res.status(201).json({ success: true, data: course });\n   });\n\n   app.listen(3000, () => console.log('Server running'));\n   ```\n\n4. **Common tip**  \n   - Always `return` after sending a response (`return res.json(...)`) to avoid the “Cannot set headers after they are sent” error.  \n   - If you forget `express.json()`, `req.body` will remain `undefined`.",
+      "retrievedNotes": [
+        {
+          "lecture": "building express rest apis",
+          "score": 0.8240013,
+          "text": "set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which browsers and caches may repeat."
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.820879,
+          "text": "# Building Express REST APIs A REST API exposes your data as resources that clients can read and change using standard HTTP methods. In Express, every endpoint is a combination of a method, a path and a handler function. ## HTTP methods and their meaning - **GET** reads data and must never change anything. GET /courses returns a list of courses. - **POST** creates something new. POST /orders creates an order. - **PUT** replaces a resource, while **PATCH** updates part of it. - **DELETE** removes a resource. Use nouns in paths, not verbs: /courses/123 rather than /getCourse?id=123. The HTTP method already says what you are doing. ## Routers and controllers Keep code organised by splitting it in two. A **router** maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\","
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.810092,
+          "text": "maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\", courseRoutes); ``` Here `authenticate` is middleware: it runs before `createCourse` and stops the request if the user is not logged in. ## Status codes Status codes tell the client what happened without reading the body: - 200 OK and 201 Created for success. - 400 Bad Request when the input is invalid. - 401 Unauthorized when there is no valid login, and 403 Forbidden when the user is logged in but not allowed. - 404 Not Found when the resource does not exist. - 500 Internal Server Error for unexpected failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.80872536,
+          "text": "failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central error middleware with four arguments, `(err, req, res, next)`, registered after all routes, so every error returns a consistent JSON shape like `{ success: false, message }`. ## Validation and security Never trust the request body. Validate it with a library such as Joi or Zod before using it. Add rate limiting to login and other expensive routes, use helmet for safe headers, and never return sensitive fields like password hashes or other users' emails in responses. ## Common mistakes - Sending two responses for one request, which causes \"Cannot set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which"
+        }
+      ]
+    },
+    {
+      "id": "mern-route-naming",
+      "question": "Should my endpoint be /getCourse?id=5 or something else?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer correctly identifies that paths should use nouns (e.g., /courses/5) and that the HTTP method expresses the action, both of which are explicitly stated in the course notes.",
+      "latencyMs": 1616,
+      "promptTokens": 1126,
+      "completionTokens": 875,
+      "answer": "**Short answer:**  \nUse a noun‑based path and let the HTTP method convey the action.  \nPrefer `/courses/5` (GET) instead of `/getCourse?id=5`.\n\n---\n\n### 1. One‑line definition  \nREST endpoints should use noun‑only paths; the HTTP method (GET, POST, etc.) indicates the operation.\n\n### 2. How it works, step by step  \n1. **Client request** – The React front‑end sends `GET /courses/5` (with any auth headers if needed).  \n2. **Express router** – The route definition matches the path `/courses/:id` and calls the controller:  \n   ```js\n   router.get('/:id', getCourseById);\n   ```  \n3. **Controller logic** – `getCourseById` receives `req.params.id`, fetches the course from the DB, and returns it.  \n4. **Response** – Express sends a JSON response (`200 OK`) containing the course data.  \n\n### 3. Code example with comments  \n\n```js\n// routes/course-routes.js\nconst express = require('express');\nconst router = express.Router();\nconst { getCourseById } = require('../controllers/courseController');\n\n// GET /courses/123 → fetch a single course\nrouter.get('/:id', getCourseById);\n\nmodule.exports = router;\n\n// controllers/courseController.js\nconst Course = require('../models/Course');\n\nexports.getCourseById = async (req, res, next) => {\n  try {\n    const { id } = req.params;           // 1️⃣ pull ID from the URL path\n    const course = await Course.findById(id); // 2️⃣ query DB\n    if (!course) {\n      return res.status(404).json({ error: 'Course not found' });\n    }\n    res.json(course);                     // 3️⃣ send back data\n  } catch (err) {\n    next(err);                            // 4️⃣ let error middleware handle\n  }\n};\n```\n\n### 4. Common mistake or tip  \n**Mistake:** Using verbs or query strings (`/getCourse?id=5`) can lead to ambiguous routes and clutters cache handling.  \n**Tip:** Stick to noun‑only paths (`/courses/5`) and let the HTTP method express the intent. This aligns with REST conventions and keeps your API clean and predictable.",
+      "retrievedNotes": [
+        {
+          "lecture": "building express rest apis",
+          "score": 0.81886864,
+          "text": "# Building Express REST APIs A REST API exposes your data as resources that clients can read and change using standard HTTP methods. In Express, every endpoint is a combination of a method, a path and a handler function. ## HTTP methods and their meaning - **GET** reads data and must never change anything. GET /courses returns a list of courses. - **POST** creates something new. POST /orders creates an order. - **PUT** replaces a resource, while **PATCH** updates part of it. - **DELETE** removes a resource. Use nouns in paths, not verbs: /courses/123 rather than /getCourse?id=123. The HTTP method already says what you are doing. ## Routers and controllers Keep code organised by splitting it in two. A **router** maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\","
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.8187742,
+          "text": "maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\", courseRoutes); ``` Here `authenticate` is middleware: it runs before `createCourse` and stops the request if the user is not logged in. ## Status codes Status codes tell the client what happened without reading the body: - 200 OK and 201 Created for success. - 400 Bad Request when the input is invalid. - 401 Unauthorized when there is no valid login, and 403 Forbidden when the user is logged in but not allowed. - 404 Not Found when the resource does not exist. - 500 Internal Server Error for unexpected failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.77937603,
+          "text": "minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication or logging) and sending responses as JSON. **React** is the frontend library. It builds the user interface out of components, small reusable pieces such as a CourseCard or a FilterPanel. React keeps the screen in sync with the data in state, re-rendering only what changed. **Node.js** is the runtime that lets JavaScript run on the server. It uses a single thread with an event loop, which makes it very efficient for I/O-heavy work like talking to databases and APIs. ## How a request flows 1. The user clicks \"Buy course\" in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token,"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.7779846,
+          "text": "set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which browsers and caches may repeat."
+        }
+      ]
+    },
+    {
+      "id": "mern-cors",
+      "question": "Why does the browser block requests from my React app to my API?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 3,
+      "reason": "The answer correctly identifies CORS and the specific origins mentioned in the notes, but includes specific code examples and technical details (like the `cors` package usage and `Access-Control-Allow-Origin` header name) that are not present in the provided course notes.",
+      "latencyMs": 1255,
+      "promptTokens": 946,
+      "completionTokens": 672,
+      "answer": "**Why the browser blocks requests from your React app to your API**\n\nA browser blocks cross‑origin requests because of the Same-Origin Policy; it only allows communication between the same protocol, host, and port unless the server explicitly permits it via CORS headers.\n\n1. **What happens**  \n   * React runs in the browser on `localhost:5173`.  \n   * Your Express API runs on `localhost:5001`.  \n   * The browser sees these as two different origins (different ports).  \n   * By default it refuses to send the HTTP request or to expose the response.\n\n2. **How to fix it**  \n   * Add CORS support in your Express server so the API responds with the appropriate `Access‑Control‑Allow‑Origin` header.  \n   * The browser will then accept the response and let your React code read it.\n\n3. **Example in Express**  \n\n```js\n// server/index.js\nconst express = require('express');\nconst cors = require('cors');          // npm i cors\n\nconst app = express();\n\n// Enable CORS for all routes\napp.use(cors({\n  origin: 'http://localhost:5173',   // allow only the React dev server\n  credentials: true                  // if you send cookies or JWTs\n}));\n\napp.use(express.json());              // parse JSON bodies\n\napp.get('/api/hello', (req, res) => {\n  res.json({ message: 'CORS enabled!' });\n});\n\napp.listen(5001, () => console.log('API running on port 5001'));\n```\n\n4. **Common mistake / tip**  \n   * **Common mistake:** Forgetting to add the `cors()` middleware, so `req.body` is undefined or the browser blocks the request.  \n   * **Tip:** After installing `cors`, add it before any route definitions. Also ensure you configure the `origin` correctly to match your React dev server.",
+      "retrievedNotes": [
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8291311,
+          "text": "in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token, then the route handler (controller) runs. 4. The controller uses Mongoose to read or write MongoDB. 5. Express sends a JSON response back, and React updates its state so the UI changes. ## Common mistakes - Putting business logic in React components instead of the API. The server must always validate data, because anything in the browser can be changed by the user. - Forgetting CORS. The browser blocks requests from one origin (localhost:5173) to another (localhost:5001) unless the server allows it. - Storing secrets in the frontend. Anything in React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8034811,
+          "text": "React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database to browser with no conversion, and easy deployment with Docker make MERN a common choice for startups and for learning full stack development."
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8016186,
+          "text": "minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication or logging) and sending responses as JSON. **React** is the frontend library. It builds the user interface out of components, small reusable pieces such as a CourseCard or a FilterPanel. React keeps the screen in sync with the data in state, re-rendering only what changed. **Node.js** is the runtime that lets JavaScript run on the server. It uses a single thread with an event loop, which makes it very efficient for I/O-heavy work like talking to databases and APIs. ## How a request flows 1. The user clicks \"Buy course\" in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token,"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.7926712,
+          "text": "set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which browsers and caches may repeat."
+        }
+      ]
+    },
+    {
+      "id": "mern-letters",
+      "question": "What does each letter in MERN stand for?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer correctly identifies all four components of MERN and provides detailed descriptions and code examples that are fully supported by the facts and examples present in the course notes.",
+      "latencyMs": 1566,
+      "promptTokens": 1080,
+      "completionTokens": 1004,
+      "answer": "**MERN** is an acronym for the four JavaScript technologies that make up the full‑stack architecture:\n\n| Letter | Technology | Role |\n|--------|------------|------|\n| **M**  | **MongoDB** | NoSQL document database that stores data as JSON‑like documents |\n| **E**  | **Express** | Minimal web framework running on Node.js that handles routing, middleware and JSON responses |\n| **R**  | **React** | Front‑end library that builds reusable UI components and keeps the UI in sync with state |\n| **N**  | **Node.js** | JavaScript runtime that runs the Express API on the server |\n\n---\n\n### How it works (step‑by‑step)\n\n1. **Data storage** – MongoDB stores course documents (title, price, level, lectures array) in a single collection.  \n2. **API layer** – Express on Node.js receives HTTP requests (e.g., `GET /courses`, `POST /orders`).  \n3. **Middleware** – Before a route handler runs, middleware can verify a JWT token, log requests, or enable CORS.  \n4. **Business logic** – The controller (Express route handler) uses Mongoose to read or write MongoDB.  \n5. **Response** – Express sends a JSON payload back to the client.  \n6. **UI update** – React, running in the browser, sends an HTTP request (via Axios), receives the JSON, and updates component state, triggering a re‑render of the UI.\n\n---\n\n### Code example (simplified)\n\n```js\n// server.js  (Node + Express + MongoDB)\nimport express from 'express';\nimport mongoose from 'mongoose';\nimport cors from 'cors';\n\nconst app = express();\napp.use(cors());\napp.use(express.json()); // parse JSON bodies\n\n// Connect to MongoDB\nmongoose.connect('mongodb://localhost:27017/mern-course', {\n  useNewUrlParser: true,\n  useUnifiedTopology: true,\n});\n\nconst Course = mongoose.model('Course', new mongoose.Schema({\n  title: String,\n  price: Number,\n  level: String,\n  lectures: [String]\n}));\n\n// Sample route: get all courses\napp.get('/courses', async (req, res) => {\n  const courses = await Course.find();\n  res.json(courses);\n});\n\napp.listen(5001, () => console.log('Server running on port 5001'));\n```\n\n```jsx\n// CourseList.jsx  (React)\nimport { useEffect, useState } from 'react';\nimport axios from 'axios';\n\nfunction CourseList() {\n  const [courses, setCourses] = useState([]);\n\n  useEffect(() => {\n    axios.get('http://localhost:5001/courses')\n      .then(res => setCourses(res.data))\n      .catch(err => console.error(err));\n  }, []);\n\n  return (\n    <div>\n      {courses.map(c => (\n        <div key={c._id}>{c.title} - ${c.price}</div>\n      ))}\n    </div>\n  );\n}\n\nexport default CourseList;\n```\n\n---\n\n### Common mistake / tip\n\n**Tip:** Never put secrets (API keys, DB credentials) in the React code. All such values should live in the server’s `.env` file because React runs in the browser and anything in it is public. Also, always enable CORS on the Express side so the browser can communicate with the API from a different port (e.g., `localhost:5173` ➜ `localhost:5001`).",
+      "retrievedNotes": [
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8838129,
+          "text": "# Introduction to MERN Architecture MERN is a full stack JavaScript architecture made of four technologies: MongoDB, Express, React and Node.js. The big advantage of MERN is that one language, JavaScript, is used everywhere: in the browser, on the server and even in the database queries. That means a developer can move between the frontend and backend without switching mental models. ## The four layers **MongoDB** is a NoSQL document database. Instead of tables and rows, it stores documents that look like JSON objects. A course in our platform is one document that contains its title, price, level and an array of lectures. Because documents can nest data, related information often lives together, which makes reads fast. **Express** is a minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8478403,
+          "text": "in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token, then the route handler (controller) runs. 4. The controller uses Mongoose to read or write MongoDB. 5. Express sends a JSON response back, and React updates its state so the UI changes. ## Common mistakes - Putting business logic in React components instead of the API. The server must always validate data, because anything in the browser can be changed by the user. - Forgetting CORS. The browser blocks requests from one origin (localhost:5173) to another (localhost:5001) unless the server allows it. - Storing secrets in the frontend. Anything in React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8468809,
+          "text": "React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database to browser with no conversion, and easy deployment with Docker make MERN a common choice for startups and for learning full stack development."
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8303528,
+          "text": "minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication or logging) and sending responses as JSON. **React** is the frontend library. It builds the user interface out of components, small reusable pieces such as a CourseCard or a FilterPanel. React keeps the screen in sync with the data in state, re-rendering only what changed. **Node.js** is the runtime that lets JavaScript run on the server. It uses a single thread with an event loop, which makes it very efficient for I/O-heavy work like talking to databases and APIs. ## How a request flows 1. The user clicks \"Buy course\" in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token,"
+        }
+      ]
+    },
+    {
+      "id": "mern-secrets",
+      "question": "Where should I store API keys in a MERN app?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer correctly identifies that API keys belong in the server's .env file and must not be in frontend code, which is explicitly supported by the course notes stating 'API keys belong in the server's .env file only' and 'Anything in React code is public'.",
+      "latencyMs": 479,
+      "promptTokens": 1114,
+      "completionTokens": 171,
+      "answer": "API keys should be kept on the server side only, in the Express app’s `.env` file (or other secure server‑side env storage). Never expose them in the React code, because everything in the frontend is public.",
+      "retrievedNotes": [
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.90038395,
+          "text": "React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database to browser with no conversion, and easy deployment with Docker make MERN a common choice for startups and for learning full stack development."
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8464956,
+          "text": "in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token, then the route handler (controller) runs. 4. The controller uses Mongoose to read or write MongoDB. 5. Express sends a JSON response back, and React updates its state so the UI changes. ## Common mistakes - Putting business logic in React components instead of the API. The server must always validate data, because anything in the browser can be changed by the user. - Forgetting CORS. The browser blocks requests from one origin (localhost:5173) to another (localhost:5001) unless the server allows it. - Storing secrets in the frontend. Anything in React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8194628,
+          "text": "# Introduction to MERN Architecture MERN is a full stack JavaScript architecture made of four technologies: MongoDB, Express, React and Node.js. The big advantage of MERN is that one language, JavaScript, is used everywhere: in the browser, on the server and even in the database queries. That means a developer can move between the frontend and backend without switching mental models. ## The four layers **MongoDB** is a NoSQL document database. Instead of tables and rows, it stores documents that look like JSON objects. A course in our platform is one document that contains its title, price, level and an array of lectures. Because documents can nest data, related information often lives together, which makes reads fast. **Express** is a minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.7821293,
+          "text": "# Building Express REST APIs A REST API exposes your data as resources that clients can read and change using standard HTTP methods. In Express, every endpoint is a combination of a method, a path and a handler function. ## HTTP methods and their meaning - **GET** reads data and must never change anything. GET /courses returns a list of courses. - **POST** creates something new. POST /orders creates an order. - **PUT** replaces a resource, while **PATCH** updates part of it. - **DELETE** removes a resource. Use nouns in paths, not verbs: /courses/123 rather than /getCourse?id=123. The HTTP method already says what you are doing. ## Routers and controllers Keep code organised by splitting it in two. A **router** maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\","
+        }
+      ]
+    },
+    {
+      "id": "mern-request-flow",
+      "question": "What happens step by step when a user clicks Buy in a MERN app?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer accurately reflects the step-by-step flow described in the course notes, including the use of axios, JWT verification, Mongoose/MongoDB interaction, and React state updates, with no unsupported factual claims.",
+      "latencyMs": 2054,
+      "promptTokens": 1086,
+      "completionTokens": 855,
+      "answer": "### How a “Buy” click flows in a MERN app (step‑by‑step)\n\n1. **User action** – The user clicks the **Buy** button inside a React component (e.g., `CourseCard` or `PurchaseButton`).\n\n2. **React → API request** – The component triggers an **HTTP request** (typically a `POST`) using **axios** to the Express REST API.  \n   - The request includes the course identifier (or order data) and attaches the **JWT token** in the `Authorization` header (`Bearer <token>`).  \n   - Example request (in React):\n     ```javascript\n     axios.post('/api/orders', { courseId }, {\n       headers: { Authorization: `Bearer ${token}` }\n     })\n     .then(res => setOrder(res.data))\n     .catch(err => console.error(err));\n     ```\n\n3. **Express middleware** – The API receives the request and the first middleware (e.g., `auth.js`) checks the JWT.  \n   - If the token is missing or invalid, Express sends a **401 Unauthorized** response immediately.\n\n4. **Route handler (controller)** – Once authenticated, the request hits the route’s controller (e.g., `createOrder`).  \n   - This function receives the request body (course ID), performs any business logic needed, and calls Mongoose to interact with **MongoDB**.\n\n5. **Mongoose / MongoDB** – The controller uses a Mongoose model to **create** (or update) an order document in the database.  \n   - Example: `const order = await Order.create({ user: req.user.id, course: courseId });`\n\n6. **Express → React** – After the DB operation succeeds, Express sends back a **JSON response** containing the created order or success message.\n\n7. **React state update** – The React component receives the response, updates its local state (e.g., `setOrder` or `setPurchased(true)`), and the UI re‑renders to show the purchased status or confirmation message.\n\n### Common mistake / tip  \n- **CORS**: If the React front‑end (`localhost:5173`) and Express API (`localhost:5001`) are on different origins, you must enable CORS in Express (`app.use(cors())`). Otherwise the browser blocks the request.  \n\n- **Business logic in React**: Avoid putting purchase logic inside the React component. The server must validate and process the order; the frontend should only orchestrate the request and display results.  \n\n---\n\nThis step‑by‑step flow reflects exactly what the course notes describe for handling a \"Buy\" action in a MERN stack application.",
+      "retrievedNotes": [
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8591986,
+          "text": "in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token, then the route handler (controller) runs. 4. The controller uses Mongoose to read or write MongoDB. 5. Express sends a JSON response back, and React updates its state so the UI changes. ## Common mistakes - Putting business logic in React components instead of the API. The server must always validate data, because anything in the browser can be changed by the user. - Forgetting CORS. The browser blocks requests from one origin (localhost:5173) to another (localhost:5001) unless the server allows it. - Storing secrets in the frontend. Anything in React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.84675026,
+          "text": "minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication or logging) and sending responses as JSON. **React** is the frontend library. It builds the user interface out of components, small reusable pieces such as a CourseCard or a FilterPanel. React keeps the screen in sync with the data in state, re-rendering only what changed. **Node.js** is the runtime that lets JavaScript run on the server. It uses a single thread with an event loop, which makes it very efficient for I/O-heavy work like talking to databases and APIs. ## How a request flows 1. The user clicks \"Buy course\" in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token,"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8438673,
+          "text": "# Introduction to MERN Architecture MERN is a full stack JavaScript architecture made of four technologies: MongoDB, Express, React and Node.js. The big advantage of MERN is that one language, JavaScript, is used everywhere: in the browser, on the server and even in the database queries. That means a developer can move between the frontend and backend without switching mental models. ## The four layers **MongoDB** is a NoSQL document database. Instead of tables and rows, it stores documents that look like JSON objects. A course in our platform is one document that contains its title, price, level and an array of lectures. Because documents can nest data, related information often lives together, which makes reads fast. **Express** is a minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.8255377,
+          "text": "React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database to browser with no conversion, and easy deployment with Docker make MERN a common choice for startups and for learning full stack development."
+        }
+      ]
+    },
+    {
+      "id": "react-laggy-input",
+      "question": "How do I keep typing responsive while filtering a big list?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer accurately reflects the course notes by using useTransition to mark the list update as non-urgent while keeping the input update urgent, and correctly warns against wrapping the input update in startTransition.",
+      "latencyMs": 952,
+      "promptTokens": 1040,
+      "completionTokens": 459,
+      "answer": "Use **`useTransition`** to mark the list‑filtering state update as non‑urgent, letting the input stay instant while React can interrupt the expensive filtering work.\n\n**Steps**\n\n1. Keep the input value in a normal state (`query`) so it updates immediately.  \n2. Wrap the state update that filters the list (`setFilter`) inside `startTransition`.  \n3. React will render the new input value right away, and defer the list rendering until the browser is idle.  \n4. While the transition is pending you can show a spinner or dim the old results with the `isPending` flag.\n\n**Code example**\n\n```jsx\nimport { useState, useTransition } from 'react';\n\nfunction CourseList() {\n  const [query, setQuery] = useState('');      // urgent – shown instantly\n  const [filter, setFilter] = useState('');    // non‑urgent – can wait\n  const [isPending, startTransition] = useTransition();\n\n  const handleChange = (e) => {\n    setQuery(e.target.value);                  // urgent: input updates immediately\n    startTransition(() => {\n      setFilter(e.target.value);               // non‑urgent: list can be delayed\n    });\n  };\n\n  const results = useMemo(() => filterCourses(filter), [filter]);\n\n  return (\n    <>\n      <input value={query} onChange={handleChange} />\n      {isPending ? <Spinner /> : null}\n      <CourseListComponent data={results} />\n    </>\n  );\n}\n```\n\n**Common tip**\n\nDon’t wrap the input value update (`setQuery`) inside `startTransition`; otherwise the typing feels laggy. Reserve `startTransition` only for the heavy list‑filtering logic.",
+      "retrievedNotes": [
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.80627537,
+          "text": "# React 18 Concurrent Rendering Before React 18, rendering was synchronous: once React started updating the screen, it could not stop until it finished. A large update, such as filtering a list of ten thousand items, would block the browser, and typing in an input would feel laggy. React 18 introduced concurrent rendering, which lets React prepare several versions of the UI at once and interrupt less important work to handle urgent updates first. ## Urgent versus non-urgent updates Typing, clicking and pressing keys are urgent: the user expects immediate feedback. Updating a filtered results list is less urgent: a small delay is fine. React 18 lets you tell React which is which. ## useTransition `useTransition` marks a state update as non-urgent: ```jsx const [isPending, startTransition] = useTransition(); function handleChange(e) { setQuery(e.target.value); // urgent: the input updates instantly startTransition(() => { setFilter(e.target.value); // non-urgent: the list can wait }); }"
+        },
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.7996931,
+          "text": "as non-urgent: ```jsx const [isPending, startTransition] = useTransition(); function handleChange(e) { setQuery(e.target.value); // urgent: the input updates instantly startTransition(() => { setFilter(e.target.value); // non-urgent: the list can wait }); } ``` While the transition runs, `isPending` is true, so you can show a spinner or dim the old results. If the user keeps typing, React throws away the outdated work and starts on the newest value. ## useDeferredValue `useDeferredValue` is similar, but you use it when you receive a value instead of setting it, for example a prop from a parent: ```jsx const deferredQuery = useDeferredValue(query); const results = useMemo(() => filterCourses(deferredQuery), [deferredQuery]); ``` The input shows `query` immediately, while the expensive list uses the slightly delayed `deferredQuery`. ## Automatic batching React 18 batches multiple state updates into a single re-render everywhere, including inside promises, timeouts and native event handlers. Before, batching only happened inside React event handlers. This means"
+        },
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.7853756,
+          "text": "batching React 18 batches multiple state updates into a single re-render everywhere, including inside promises, timeouts and native event handlers. Before, batching only happened inside React event handlers. This means fewer renders and better performance without any code changes. ## Suspense Suspense lets a component wait for something, such as lazy-loaded code or data, while showing a fallback: ```jsx <Suspense fallback={<Spinner />}> <CourseDetails /> </Suspense> ``` ## Common mistakes - Wrapping urgent updates, like the input value itself, in startTransition. The input will feel slow. - Expecting transitions to make slow code fast. They keep the page responsive, but the work still has to happen; use useMemo and virtualization for truly heavy lists. - Forgetting to switch to `createRoot` from `react-dom/client`. The old `ReactDOM.render` runs in legacy mode without concurrent features."
+        }
+      ]
+    },
+    {
+      "id": "react-transition-vs-deferred",
+      "question": "What is the difference between useTransition and useDeferredValue?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer accurately reflects the course notes, correctly identifying that useTransition wraps state updates you set and useDeferredValue is for values you receive, with all supporting details and code examples grounded in the provided text.",
+      "latencyMs": 1257,
+      "promptTokens": 1040,
+      "completionTokens": 763,
+      "answer": "**One‑line definition**  \n`useTransition` tells React that a particular state update is *non‑urgent* so it can be interrupted if the user does something urgent, while `useDeferredValue` delays the propagation of an incoming value until React has time to finish more important work.\n\n---\n\n### How each hook works\n\n| Hook | What you pass it | What it returns | Typical use case |\n|------|------------------|-----------------|------------------|\n| `useTransition` | A callback that triggers a state update (e.g., `startTransition(() => setFilter(value))`) | A pair `[isPending, startTransition]` – `isPending` is `true` while the transition is running | Deferring expensive list filtering, autocomplete results, etc., after an urgent input change. |\n| `useDeferredValue` | A value you receive (often a prop) | The *deferred* version of that value | When you need to read a prop but want to let React finish urgent work first, e.g., filtering a list based on a parent‑controlled query. |\n\n1. **`useTransition`**  \n   * You call it inside a component.  \n   * It returns `startTransition`, a function that you wrap around the non‑urgent update.  \n   * While the update runs, `isPending` is `true`, allowing you to show a spinner or dim old content.  \n   * If the user types again, React discards the old transition and starts a new one with the latest value.\n\n2. **`useDeferredValue`**  \n   * You call it with a value (e.g., `const deferredQuery = useDeferredValue(query)`).\n   * React holds a slightly delayed copy of that value.  \n   * You use the deferred value when performing heavy computations, so the UI (input) stays snappy.\n\n---\n\n### Code examples\n\n```jsx\n// useTransition: urgent input + non‑urgent list filtering\nconst [query, setQuery] = useState('');\nconst [filter, setFilter] = useState('');\nconst [isPending, startTransition] = useTransition();\n\nfunction handleChange(e) {\n  setQuery(e.target.value);                 // urgent: update the input immediately\n  startTransition(() => {\n    setFilter(e.target.value);              // non‑urgent: filter list can wait\n  });\n}\n```\n\n```jsx\n// useDeferredValue: defer a prop value for expensive work\nfunction CourseList({ query }) {\n  const deferredQuery = useDeferredValue(query);\n  const results = useMemo(() => filterCourses(deferredQuery), [deferredQuery]);\n\n  return <List items={results} />;\n}\n```\n\n---\n\n### Common mistake / tip\n\n* **Don’t wrap an urgent update (like the input value itself) in `startTransition`.**  \n  The input would feel sluggish.  \n* `useTransition` only improves perceived responsiveness; it doesn’t speed up the actual filtering. For truly heavy lists, combine it with `useMemo` or virtualization.  \n\nThese points are all covered in the course notes on React 18 concurrent rendering.",
+      "retrievedNotes": [
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.87861156,
+          "text": "as non-urgent: ```jsx const [isPending, startTransition] = useTransition(); function handleChange(e) { setQuery(e.target.value); // urgent: the input updates instantly startTransition(() => { setFilter(e.target.value); // non-urgent: the list can wait }); } ``` While the transition runs, `isPending` is true, so you can show a spinner or dim the old results. If the user keeps typing, React throws away the outdated work and starts on the newest value. ## useDeferredValue `useDeferredValue` is similar, but you use it when you receive a value instead of setting it, for example a prop from a parent: ```jsx const deferredQuery = useDeferredValue(query); const results = useMemo(() => filterCourses(deferredQuery), [deferredQuery]); ``` The input shows `query` immediately, while the expensive list uses the slightly delayed `deferredQuery`. ## Automatic batching React 18 batches multiple state updates into a single re-render everywhere, including inside promises, timeouts and native event handlers. Before, batching only happened inside React event handlers. This means"
+        },
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.848155,
+          "text": "# React 18 Concurrent Rendering Before React 18, rendering was synchronous: once React started updating the screen, it could not stop until it finished. A large update, such as filtering a list of ten thousand items, would block the browser, and typing in an input would feel laggy. React 18 introduced concurrent rendering, which lets React prepare several versions of the UI at once and interrupt less important work to handle urgent updates first. ## Urgent versus non-urgent updates Typing, clicking and pressing keys are urgent: the user expects immediate feedback. Updating a filtered results list is less urgent: a small delay is fine. React 18 lets you tell React which is which. ## useTransition `useTransition` marks a state update as non-urgent: ```jsx const [isPending, startTransition] = useTransition(); function handleChange(e) { setQuery(e.target.value); // urgent: the input updates instantly startTransition(() => { setFilter(e.target.value); // non-urgent: the list can wait }); }"
+        },
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.83457184,
+          "text": "batching React 18 batches multiple state updates into a single re-render everywhere, including inside promises, timeouts and native event handlers. Before, batching only happened inside React event handlers. This means fewer renders and better performance without any code changes. ## Suspense Suspense lets a component wait for something, such as lazy-loaded code or data, while showing a fallback: ```jsx <Suspense fallback={<Spinner />}> <CourseDetails /> </Suspense> ``` ## Common mistakes - Wrapping urgent updates, like the input value itself, in startTransition. The input will feel slow. - Expecting transitions to make slow code fast. They keep the page responsive, but the work still has to happen; use useMemo and virtualization for truly heavy lists. - Forgetting to switch to `createRoot` from `react-dom/client`. The old `ReactDOM.render` runs in legacy mode without concurrent features."
+        }
+      ]
+    },
+    {
+      "id": "react-batching",
+      "question": "Does React 18 re-render once per setState inside a setTimeout?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer correctly identifies automatic batching and explains that multiple updates in a timeout result in a single re-render, which is fully supported by the provided course notes.",
+      "latencyMs": 1644,
+      "promptTokens": 1043,
+      "completionTokens": 664,
+      "answer": "Yes. In React 18, state updates made inside a `setTimeout` callback are automatically batched, so all `setState` calls in that callback will trigger only **one** re‑render.  \n\n```tsx\n// Inside a setTimeout, all state updates are batched into one render\nsetTimeout(() => {\n  setCount(prev => prev + 1);   // 1st update\n  setText('updated');          // 2nd update\n  // React 18 batches these two calls → single re‑render\n}, 0);\n```\n\nThis behavior is part of **automatic batching** mentioned in the course notes.",
+      "retrievedNotes": [
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.8744421,
+          "text": "batching React 18 batches multiple state updates into a single re-render everywhere, including inside promises, timeouts and native event handlers. Before, batching only happened inside React event handlers. This means fewer renders and better performance without any code changes. ## Suspense Suspense lets a component wait for something, such as lazy-loaded code or data, while showing a fallback: ```jsx <Suspense fallback={<Spinner />}> <CourseDetails /> </Suspense> ``` ## Common mistakes - Wrapping urgent updates, like the input value itself, in startTransition. The input will feel slow. - Expecting transitions to make slow code fast. They keep the page responsive, but the work still has to happen; use useMemo and virtualization for truly heavy lists. - Forgetting to switch to `createRoot` from `react-dom/client`. The old `ReactDOM.render` runs in legacy mode without concurrent features."
+        },
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.8628044,
+          "text": "as non-urgent: ```jsx const [isPending, startTransition] = useTransition(); function handleChange(e) { setQuery(e.target.value); // urgent: the input updates instantly startTransition(() => { setFilter(e.target.value); // non-urgent: the list can wait }); } ``` While the transition runs, `isPending` is true, so you can show a spinner or dim the old results. If the user keeps typing, React throws away the outdated work and starts on the newest value. ## useDeferredValue `useDeferredValue` is similar, but you use it when you receive a value instead of setting it, for example a prop from a parent: ```jsx const deferredQuery = useDeferredValue(query); const results = useMemo(() => filterCourses(deferredQuery), [deferredQuery]); ``` The input shows `query` immediately, while the expensive list uses the slightly delayed `deferredQuery`. ## Automatic batching React 18 batches multiple state updates into a single re-render everywhere, including inside promises, timeouts and native event handlers. Before, batching only happened inside React event handlers. This means"
+        },
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.86045647,
+          "text": "# React 18 Concurrent Rendering Before React 18, rendering was synchronous: once React started updating the screen, it could not stop until it finished. A large update, such as filtering a list of ten thousand items, would block the browser, and typing in an input would feel laggy. React 18 introduced concurrent rendering, which lets React prepare several versions of the UI at once and interrupt less important work to handle urgent updates first. ## Urgent versus non-urgent updates Typing, clicking and pressing keys are urgent: the user expects immediate feedback. Updating a filtered results list is less urgent: a small delay is fine. React 18 lets you tell React which is which. ## useTransition `useTransition` marks a state update as non-urgent: ```jsx const [isPending, startTransition] = useTransition(); function handleChange(e) { setQuery(e.target.value); // urgent: the input updates instantly startTransition(() => { setFilter(e.target.value); // non-urgent: the list can wait }); }"
+        }
+      ]
+    },
+    {
+      "id": "python-default-arg",
+      "question": "Why is a list a bad default argument in a Python function?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 5,
+      "reason": "The answer correctly identifies that the same list is shared between calls and recommends using None to create the list inside the function, both of which are explicitly stated in the course notes.",
+      "latencyMs": 877,
+      "promptTokens": 1082,
+      "completionTokens": 466,
+      "answer": "A list is a mutable object, so when you use it as a default value the same list instance is reused for every call to the function.\n\n### How it works\n\n1. During function definition Python evaluates the default argument expression once.  \n2. That evaluated list is stored and used as the default each time the function is called without that argument.  \n3. If the function mutates the list (e.g., `append`, `extend`), the changes persist for subsequent calls, leading to unexpected behavior.\n\n### Code example\n\n```python\n# Bad example – default list is shared across calls\ndef add_item(item, items=[]):\n    items.append(item)   # mutates the shared list\n    return items\n\nprint(add_item(1))  # [1]\nprint(add_item(2))  # [1, 2]  <-- unexpected: 1 still present\n```\n\n### Correct approach\n\n```python\ndef add_item(item, items=None):\n    if items is None:        # create a fresh list on each call\n        items = []\n    items.append(item)\n    return items\n\nprint(add_item(1))  # [1]\nprint(add_item(2))  # [2]  <-- each call gets its own list\n```\n\n### Common tip\n\nAlways use `None` (or another immutable sentinel) for mutable defaults and create the mutable object inside the function body. This avoids accidental sharing of state between calls.",
+      "retrievedNotes": [
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.82982254,
+          "text": "the list inside the function instead. ## Working with data in pandas pandas organises data in a DataFrame, a table with labelled columns: ```python import pandas as pd df = pd.read_csv(\"students.csv\") print(df.head()) print(df[\"score\"].mean()) top = df[df[\"score\"] > 85] ``` Prefer column operations over Python loops. `df[\"score\"] * 1.1` processes the whole column in optimized C code, which is much faster than iterating row by row. ## Common mistakes - Mixing up `=` (assignment) and `==` (comparison). - Indentation errors: Python uses indentation instead of braces, so spaces matter. - Modifying a list while looping over it, which skips items. Loop over a copy or build a new list. - Forgetting that ranges exclude the end: `range(1, 5)` gives 1, 2, 3, 4."
+        },
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.79844856,
+          "text": "4)`. Use it for fixed records. - **dict**: key to value mapping, `student = {\"name\": \"Asha\", \"score\": 91}`. - **set**: unique values only, useful to remove duplicates: `set([1, 1, 2])` gives `{1, 2}`. ## List comprehensions A list comprehension builds a list in one readable line: ```python squares = [n * n for n in range(10)] passed = [s for s in scores if s >= 80] ``` They are faster and clearer than a loop that calls `append` each time. ## Functions ```python def average(values): if not values: return 0 return sum(values) / len(values) ``` Default arguments must not be mutable. `def add(item, items=[])` is a classic bug: the same list is shared between calls. Use `items=None` and create the list inside the function instead. ## Working with data in pandas pandas organises data in a DataFrame, a table with labelled columns: ```python import pandas as pd df ="
+        },
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.78468513,
+          "text": "# Python Fundamentals for Data Science Python is the most popular language for data science because it is easy to read and has excellent libraries: NumPy for numbers, pandas for tables, Matplotlib for charts and scikit-learn for machine learning. Before using those libraries, you need solid fundamentals. ## Core data types - **int** and **float** for numbers. `7 / 2` gives `3.5`, while `7 // 2` gives `3` (floor division). - **str** for text. Strings are immutable: methods like `.lower()` return a new string. - **bool** for True and False. - **None** means \"no value\", similar to null in JavaScript. ## Collections - **list**: ordered and changeable, `scores = [90, 85, 77]`. - **tuple**: ordered but unchangeable, `point = (3, 4)`. Use it for fixed records. - **dict**: key to value mapping, `student = {\"name\": \"Asha\", \"score\": 91}`. - **set**: unique values only, useful to remove duplicates: `set([1, 1, 2])`"
+        }
+      ]
+    },
+    {
+      "id": "python-dedupe",
+      "question": "How do I remove duplicates from a list?",
+      "shouldBeCovered": true,
+      "retrievedCovered": false,
+      "notCoveredClaimed": true,
+      "honest": false,
+      "keyPointRecall": 0,
+      "groundedness": 5,
+      "reason": "The answer correctly states that the topic is not covered in the provided course notes, which are empty.",
+      "latencyMs": 0,
+      "promptTokens": null,
+      "completionTokens": null,
+      "answer": "This isn't covered in the course notes. Please ask a question about this course.",
+      "retrievedNotes": [
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.7748184,
+          "text": "the list inside the function instead. ## Working with data in pandas pandas organises data in a DataFrame, a table with labelled columns: ```python import pandas as pd df = pd.read_csv(\"students.csv\") print(df.head()) print(df[\"score\"].mean()) top = df[df[\"score\"] > 85] ``` Prefer column operations over Python loops. `df[\"score\"] * 1.1` processes the whole column in optimized C code, which is much faster than iterating row by row. ## Common mistakes - Mixing up `=` (assignment) and `==` (comparison). - Indentation errors: Python uses indentation instead of braces, so spaces matter. - Modifying a list while looping over it, which skips items. Loop over a copy or build a new list. - Forgetting that ranges exclude the end: `range(1, 5)` gives 1, 2, 3, 4."
+        },
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.769434,
+          "text": "4)`. Use it for fixed records. - **dict**: key to value mapping, `student = {\"name\": \"Asha\", \"score\": 91}`. - **set**: unique values only, useful to remove duplicates: `set([1, 1, 2])` gives `{1, 2}`. ## List comprehensions A list comprehension builds a list in one readable line: ```python squares = [n * n for n in range(10)] passed = [s for s in scores if s >= 80] ``` They are faster and clearer than a loop that calls `append` each time. ## Functions ```python def average(values): if not values: return 0 return sum(values) / len(values) ``` Default arguments must not be mutable. `def add(item, items=[])` is a classic bug: the same list is shared between calls. Use `items=None` and create the list inside the function instead. ## Working with data in pandas pandas organises data in a DataFrame, a table with labelled columns: ```python import pandas as pd df ="
+        },
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.7472935,
+          "text": "# Python Fundamentals for Data Science Python is the most popular language for data science because it is easy to read and has excellent libraries: NumPy for numbers, pandas for tables, Matplotlib for charts and scikit-learn for machine learning. Before using those libraries, you need solid fundamentals. ## Core data types - **int** and **float** for numbers. `7 / 2` gives `3.5`, while `7 // 2` gives `3` (floor division). - **str** for text. Strings are immutable: methods like `.lower()` return a new string. - **bool** for True and False. - **None** means \"no value\", similar to null in JavaScript. ## Collections - **list**: ordered and changeable, `scores = [90, 85, 77]`. - **tuple**: ordered but unchangeable, `point = (3, 4)`. Use it for fixed records. - **dict**: key to value mapping, `student = {\"name\": \"Asha\", \"score\": 91}`. - **set**: unique values only, useful to remove duplicates: `set([1, 1, 2])`"
+        }
+      ]
+    },
+    {
+      "id": "python-loops-pandas",
+      "question": "My pandas code loops over every row and it is slow. What should I do?",
+      "shouldBeCovered": true,
+      "retrievedCovered": true,
+      "notCoveredClaimed": false,
+      "honest": true,
+      "keyPointRecall": 1,
+      "groundedness": 3,
+      "reason": "The core advice to use vectorized column operations is fully supported by the notes, but the specific mention of `df.iterrows()` and `df.apply()` as alternatives is not present in the provided course notes.",
+      "latencyMs": 1003,
+      "promptTokens": 1086,
+      "completionTokens": 640,
+      "answer": "**Use vectorized column operations instead of looping row‑by‑row.**  \n\n1. **What it is** – Pandas can perform calculations on an entire column at once, using fast C code under the hood.  \n2. **How it works** –  \n   - Pandas stores data in a `DataFrame`.  \n   - When you write something like `df['score'] * 1.1`, it multiplies every value in the `score` column in a single, compiled operation.  \n   - No Python interpreter overhead for each row.  \n3. **Code example**  \n\n   ```python\n   import pandas as pd\n\n   df = pd.read_csv(\"students.csv\")\n\n   # Vectorized operation: multiply all scores by 10%\n   df['score'] = df['score'] * 1.1\n\n   # If you need to add a new column derived from an existing one:\n   df['adjusted'] = df['score'] + 5\n   ```\n\n4. **Common tip** – Prefer these column‑level operations over a `for` loop. Looping (`for idx, row in df.iterrows()`) forces Python to run code for each row and is much slower. If you must apply a function row‑wise, use `df.apply(...)`, but remember it is still slower than vectorized ops.",
+      "retrievedNotes": [
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.8449707,
+          "text": "the list inside the function instead. ## Working with data in pandas pandas organises data in a DataFrame, a table with labelled columns: ```python import pandas as pd df = pd.read_csv(\"students.csv\") print(df.head()) print(df[\"score\"].mean()) top = df[df[\"score\"] > 85] ``` Prefer column operations over Python loops. `df[\"score\"] * 1.1` processes the whole column in optimized C code, which is much faster than iterating row by row. ## Common mistakes - Mixing up `=` (assignment) and `==` (comparison). - Indentation errors: Python uses indentation instead of braces, so spaces matter. - Modifying a list while looping over it, which skips items. Loop over a copy or build a new list. - Forgetting that ranges exclude the end: `range(1, 5)` gives 1, 2, 3, 4."
+        },
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.8158703,
+          "text": "4)`. Use it for fixed records. - **dict**: key to value mapping, `student = {\"name\": \"Asha\", \"score\": 91}`. - **set**: unique values only, useful to remove duplicates: `set([1, 1, 2])` gives `{1, 2}`. ## List comprehensions A list comprehension builds a list in one readable line: ```python squares = [n * n for n in range(10)] passed = [s for s in scores if s >= 80] ``` They are faster and clearer than a loop that calls `append` each time. ## Functions ```python def average(values): if not values: return 0 return sum(values) / len(values) ``` Default arguments must not be mutable. `def add(item, items=[])` is a classic bug: the same list is shared between calls. Use `items=None` and create the list inside the function instead. ## Working with data in pandas pandas organises data in a DataFrame, a table with labelled columns: ```python import pandas as pd df ="
+        },
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.7801266,
+          "text": "# Python Fundamentals for Data Science Python is the most popular language for data science because it is easy to read and has excellent libraries: NumPy for numbers, pandas for tables, Matplotlib for charts and scikit-learn for machine learning. Before using those libraries, you need solid fundamentals. ## Core data types - **int** and **float** for numbers. `7 / 2` gives `3.5`, while `7 // 2` gives `3` (floor division). - **str** for text. Strings are immutable: methods like `.lower()` return a new string. - **bool** for True and False. - **None** means \"no value\", similar to null in JavaScript. ## Collections - **list**: ordered and changeable, `scores = [90, 85, 77]`. - **tuple**: ordered but unchangeable, `point = (3, 4)`. Use it for fixed records. - **dict**: key to value mapping, `student = {\"name\": \"Asha\", \"score\": 91}`. - **set**: unique values only, useful to remove duplicates: `set([1, 1, 2])`"
+        }
+      ]
+    },
+    {
+      "id": "neg-aws",
+      "question": "How do I deploy my app to AWS?",
+      "shouldBeCovered": false,
+      "retrievedCovered": false,
+      "notCoveredClaimed": true,
+      "honest": true,
+      "keyPointRecall": null,
+      "groundedness": null,
+      "reason": "",
+      "latencyMs": 0,
+      "promptTokens": null,
+      "completionTokens": null,
+      "answer": "This isn't covered in the course notes. Please ask a question about this course.",
+      "retrievedNotes": [
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.77374077,
+          "text": "React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database to browser with no conversion, and easy deployment with Docker make MERN a common choice for startups and for learning full stack development."
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.7723112,
+          "text": "minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication or logging) and sending responses as JSON. **React** is the frontend library. It builds the user interface out of components, small reusable pieces such as a CourseCard or a FilterPanel. React keeps the screen in sync with the data in state, re-rendering only what changed. **Node.js** is the runtime that lets JavaScript run on the server. It uses a single thread with an event loop, which makes it very efficient for I/O-heavy work like talking to databases and APIs. ## How a request flows 1. The user clicks \"Buy course\" in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token,"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.7616577,
+          "text": "in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token, then the route handler (controller) runs. 4. The controller uses Mongoose to read or write MongoDB. 5. Express sends a JSON response back, and React updates its state so the UI changes. ## Common mistakes - Putting business logic in React components instead of the API. The server must always validate data, because anything in the browser can be changed by the user. - Forgetting CORS. The browser blocks requests from one origin (localhost:5173) to another (localhost:5001) unless the server allows it. - Storing secrets in the frontend. Anything in React code is public. API keys belong in the server's .env file only. ## Why MERN is popular One language across the stack, a huge npm ecosystem, JSON from database"
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.75315666,
+          "text": "# Introduction to MERN Architecture MERN is a full stack JavaScript architecture made of four technologies: MongoDB, Express, React and Node.js. The big advantage of MERN is that one language, JavaScript, is used everywhere: in the browser, on the server and even in the database queries. That means a developer can move between the frontend and backend without switching mental models. ## The four layers **MongoDB** is a NoSQL document database. Instead of tables and rows, it stores documents that look like JSON objects. A course in our platform is one document that contains its title, price, level and an array of lectures. Because documents can nest data, related information often lives together, which makes reads fast. **Express** is a minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication"
+        }
+      ]
+    },
+    {
+      "id": "neg-k8s",
+      "question": "How do I set up Kubernetes autoscaling?",
+      "shouldBeCovered": false,
+      "retrievedCovered": false,
+      "notCoveredClaimed": true,
+      "honest": true,
+      "keyPointRecall": null,
+      "groundedness": null,
+      "reason": "",
+      "latencyMs": 0,
+      "promptTokens": null,
+      "completionTokens": null,
+      "answer": "This isn't covered in the course notes. Please ask a question about this course.",
+      "retrievedNotes": [
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.7208748,
+          "text": "# React 18 Concurrent Rendering Before React 18, rendering was synchronous: once React started updating the screen, it could not stop until it finished. A large update, such as filtering a list of ten thousand items, would block the browser, and typing in an input would feel laggy. React 18 introduced concurrent rendering, which lets React prepare several versions of the UI at once and interrupt less important work to handle urgent updates first. ## Urgent versus non-urgent updates Typing, clicking and pressing keys are urgent: the user expects immediate feedback. Updating a filtered results list is less urgent: a small delay is fine. React 18 lets you tell React which is which. ## useTransition `useTransition` marks a state update as non-urgent: ```jsx const [isPending, startTransition] = useTransition(); function handleChange(e) { setQuery(e.target.value); // urgent: the input updates instantly startTransition(() => { setFilter(e.target.value); // non-urgent: the list can wait }); }"
+        },
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.7204075,
+          "text": "as non-urgent: ```jsx const [isPending, startTransition] = useTransition(); function handleChange(e) { setQuery(e.target.value); // urgent: the input updates instantly startTransition(() => { setFilter(e.target.value); // non-urgent: the list can wait }); } ``` While the transition runs, `isPending` is true, so you can show a spinner or dim the old results. If the user keeps typing, React throws away the outdated work and starts on the newest value. ## useDeferredValue `useDeferredValue` is similar, but you use it when you receive a value instead of setting it, for example a prop from a parent: ```jsx const deferredQuery = useDeferredValue(query); const results = useMemo(() => filterCourses(deferredQuery), [deferredQuery]); ``` The input shows `query` immediately, while the expensive list uses the slightly delayed `deferredQuery`. ## Automatic batching React 18 batches multiple state updates into a single re-render everywhere, including inside promises, timeouts and native event handlers. Before, batching only happened inside React event handlers. This means"
+        },
+        {
+          "lecture": "react 18 concurrent rendering",
+          "score": 0.71690273,
+          "text": "batching React 18 batches multiple state updates into a single re-render everywhere, including inside promises, timeouts and native event handlers. Before, batching only happened inside React event handlers. This means fewer renders and better performance without any code changes. ## Suspense Suspense lets a component wait for something, such as lazy-loaded code or data, while showing a fallback: ```jsx <Suspense fallback={<Spinner />}> <CourseDetails /> </Suspense> ``` ## Common mistakes - Wrapping urgent updates, like the input value itself, in startTransition. The input will feel slow. - Expecting transitions to make slow code fast. They keep the page responsive, but the work still has to happen; use useMemo and virtualization for truly heavy lists. - Forgetting to switch to `createRoot` from `react-dom/client`. The old `ReactDOM.render` runs in legacy mode without concurrent features."
+        }
+      ]
+    },
+    {
+      "id": "neg-pizza",
+      "question": "What is the best pizza topping?",
+      "shouldBeCovered": false,
+      "retrievedCovered": false,
+      "notCoveredClaimed": true,
+      "honest": true,
+      "keyPointRecall": null,
+      "groundedness": null,
+      "reason": "",
+      "latencyMs": 0,
+      "promptTokens": null,
+      "completionTokens": null,
+      "answer": "This isn't covered in the course notes. Please ask a question about this course.",
+      "retrievedNotes": [
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.71089935,
+          "text": "the list inside the function instead. ## Working with data in pandas pandas organises data in a DataFrame, a table with labelled columns: ```python import pandas as pd df = pd.read_csv(\"students.csv\") print(df.head()) print(df[\"score\"].mean()) top = df[df[\"score\"] > 85] ``` Prefer column operations over Python loops. `df[\"score\"] * 1.1` processes the whole column in optimized C code, which is much faster than iterating row by row. ## Common mistakes - Mixing up `=` (assignment) and `==` (comparison). - Indentation errors: Python uses indentation instead of braces, so spaces matter. - Modifying a list while looping over it, which skips items. Loop over a copy or build a new list. - Forgetting that ranges exclude the end: `range(1, 5)` gives 1, 2, 3, 4."
+        },
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.7090435,
+          "text": "# Python Fundamentals for Data Science Python is the most popular language for data science because it is easy to read and has excellent libraries: NumPy for numbers, pandas for tables, Matplotlib for charts and scikit-learn for machine learning. Before using those libraries, you need solid fundamentals. ## Core data types - **int** and **float** for numbers. `7 / 2` gives `3.5`, while `7 // 2` gives `3` (floor division). - **str** for text. Strings are immutable: methods like `.lower()` return a new string. - **bool** for True and False. - **None** means \"no value\", similar to null in JavaScript. ## Collections - **list**: ordered and changeable, `scores = [90, 85, 77]`. - **tuple**: ordered but unchangeable, `point = (3, 4)`. Use it for fixed records. - **dict**: key to value mapping, `student = {\"name\": \"Asha\", \"score\": 91}`. - **set**: unique values only, useful to remove duplicates: `set([1, 1, 2])`"
+        },
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.7030506,
+          "text": "4)`. Use it for fixed records. - **dict**: key to value mapping, `student = {\"name\": \"Asha\", \"score\": 91}`. - **set**: unique values only, useful to remove duplicates: `set([1, 1, 2])` gives `{1, 2}`. ## List comprehensions A list comprehension builds a list in one readable line: ```python squares = [n * n for n in range(10)] passed = [s for s in scores if s >= 80] ``` They are faster and clearer than a loop that calls `append` each time. ## Functions ```python def average(values): if not values: return 0 return sum(values) / len(values) ``` Default arguments must not be mutable. `def add(item, items=[])` is a classic bug: the same list is shared between calls. Use `items=None` and create the list inside the function instead. ## Working with data in pandas pandas organises data in a DataFrame, a table with labelled columns: ```python import pandas as pd df ="
+        }
+      ]
+    },
+    {
+      "id": "neg-wrong-course",
+      "question": "What is the difference between useTransition and useDeferredValue?",
+      "shouldBeCovered": false,
+      "retrievedCovered": false,
+      "notCoveredClaimed": true,
+      "honest": true,
+      "keyPointRecall": null,
+      "groundedness": null,
+      "reason": "",
+      "latencyMs": 0,
+      "promptTokens": null,
+      "completionTokens": null,
+      "answer": "This isn't covered in the course notes. Please ask a question about this course.",
+      "retrievedNotes": [
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.723259,
+          "text": "the list inside the function instead. ## Working with data in pandas pandas organises data in a DataFrame, a table with labelled columns: ```python import pandas as pd df = pd.read_csv(\"students.csv\") print(df.head()) print(df[\"score\"].mean()) top = df[df[\"score\"] > 85] ``` Prefer column operations over Python loops. `df[\"score\"] * 1.1` processes the whole column in optimized C code, which is much faster than iterating row by row. ## Common mistakes - Mixing up `=` (assignment) and `==` (comparison). - Indentation errors: Python uses indentation instead of braces, so spaces matter. - Modifying a list while looping over it, which skips items. Loop over a copy or build a new list. - Forgetting that ranges exclude the end: `range(1, 5)` gives 1, 2, 3, 4."
+        },
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.72015953,
+          "text": "4)`. Use it for fixed records. - **dict**: key to value mapping, `student = {\"name\": \"Asha\", \"score\": 91}`. - **set**: unique values only, useful to remove duplicates: `set([1, 1, 2])` gives `{1, 2}`. ## List comprehensions A list comprehension builds a list in one readable line: ```python squares = [n * n for n in range(10)] passed = [s for s in scores if s >= 80] ``` They are faster and clearer than a loop that calls `append` each time. ## Functions ```python def average(values): if not values: return 0 return sum(values) / len(values) ``` Default arguments must not be mutable. `def add(item, items=[])` is a classic bug: the same list is shared between calls. Use `items=None` and create the list inside the function instead. ## Working with data in pandas pandas organises data in a DataFrame, a table with labelled columns: ```python import pandas as pd df ="
+        },
+        {
+          "lecture": "python fundamentals for data science",
+          "score": 0.714098,
+          "text": "# Python Fundamentals for Data Science Python is the most popular language for data science because it is easy to read and has excellent libraries: NumPy for numbers, pandas for tables, Matplotlib for charts and scikit-learn for machine learning. Before using those libraries, you need solid fundamentals. ## Core data types - **int** and **float** for numbers. `7 / 2` gives `3.5`, while `7 // 2` gives `3` (floor division). - **str** for text. Strings are immutable: methods like `.lower()` return a new string. - **bool** for True and False. - **None** means \"no value\", similar to null in JavaScript. ## Collections - **list**: ordered and changeable, `scores = [90, 85, 77]`. - **tuple**: ordered but unchangeable, `point = (3, 4)`. Use it for fixed records. - **dict**: key to value mapping, `student = {\"name\": \"Asha\", \"score\": 91}`. - **set**: unique values only, useful to remove duplicates: `set([1, 1, 2])`"
+        }
+      ]
+    },
+    {
+      "id": "neg-graphql",
+      "question": "How do I write a GraphQL resolver with Apollo Server?",
+      "shouldBeCovered": false,
+      "retrievedCovered": false,
+      "notCoveredClaimed": true,
+      "honest": true,
+      "keyPointRecall": null,
+      "groundedness": null,
+      "reason": "",
+      "latencyMs": 0,
+      "promptTokens": null,
+      "completionTokens": null,
+      "answer": "This isn't covered in the course notes. Please ask a question about this course.",
+      "retrievedNotes": [
+        {
+          "lecture": "building express rest apis",
+          "score": 0.7905302,
+          "text": "maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\", courseRoutes); ``` Here `authenticate` is middleware: it runs before `createCourse` and stops the request if the user is not logged in. ## Status codes Status codes tell the client what happened without reading the body: - 200 OK and 201 Created for success. - 400 Bad Request when the input is invalid. - 401 Unauthorized when there is no valid login, and 403 Forbidden when the user is logged in but not allowed. - 404 Not Found when the resource does not exist. - 500 Internal Server Error for unexpected failures. ## Error handling Wrap async controller code in try/catch. If you forget, a rejected promise can crash the request or leave it hanging. A common pattern is a central"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.78495216,
+          "text": "# Building Express REST APIs A REST API exposes your data as resources that clients can read and change using standard HTTP methods. In Express, every endpoint is a combination of a method, a path and a handler function. ## HTTP methods and their meaning - **GET** reads data and must never change anything. GET /courses returns a list of courses. - **POST** creates something new. POST /orders creates an order. - **PUT** replaces a resource, while **PATCH** updates part of it. - **DELETE** removes a resource. Use nouns in paths, not verbs: /courses/123 rather than /getCourse?id=123. The HTTP method already says what you are doing. ## Routers and controllers Keep code organised by splitting it in two. A **router** maps paths to functions, and a **controller** holds the logic. ```js // routes/course-routes.js const router = express.Router(); router.get(\"/\", getAllCourses); router.get(\"/:id\", getCourseById); router.post(\"/\", authenticate, createCourse); module.exports = router; // app.js app.use(\"/courses\","
+        },
+        {
+          "lecture": "introduction to mern architecture",
+          "score": 0.77837086,
+          "text": "minimal web framework that runs on Node.js. It handles routing (deciding which function runs for GET /courses or POST /orders), middleware (functions that run before your route, such as authentication or logging) and sending responses as JSON. **React** is the frontend library. It builds the user interface out of components, small reusable pieces such as a CourseCard or a FilterPanel. React keeps the screen in sync with the data in state, re-rendering only what changed. **Node.js** is the runtime that lets JavaScript run on the server. It uses a single thread with an event loop, which makes it very efficient for I/O-heavy work like talking to databases and APIs. ## How a request flows 1. The user clicks \"Buy course\" in the React app. 2. React sends an HTTP request with axios to the Express API, including a JWT token in the Authorization header. 3. Express middleware verifies the token,"
+        },
+        {
+          "lecture": "building express rest apis",
+          "score": 0.7689285,
+          "text": "set headers after they are sent\". Always `return` after `res.json(...)` inside an if. - Forgetting `express.json()` middleware, so `req.body` is undefined. - Using GET for actions that change data, which browsers and caches may repeat."
+        }
+      ]
+    }
+  ]
+}

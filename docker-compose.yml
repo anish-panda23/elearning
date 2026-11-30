@@ -25,6 +25,13 @@ services:
       interval: 10s
       retries: 12
     restart: unless-stopped        
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    ports:
+      - "127.0.0.1:6333:6333" # no password, so only this PC can reach it
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped
   server:
     build: ./server
     env_file: ./server/.env
@@ -33,6 +40,7 @@ services:
       REDIS_PORT: "6379"
       ELASTICSEARCH_NODE: http://elasticsearch:9200
       CLIENT_URL: http://localhost:8080
+      QDRANT_URL: http://qdrant:6333
 
     ports:
       - "5001:5001"
@@ -41,6 +49,8 @@ services:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
+      qdrant:
+        condition: service_started
     restart: unless-stopped 
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -56,5 +66,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  qdrant-data:
   redis-data: 
   es-data: 
