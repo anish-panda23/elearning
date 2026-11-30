@@ -2,6 +2,7 @@
 const Course = require("../../models/Course");
 const {client, MODEL}= require("../../helpers/llm");
 const { buildTutorMessages, getCourseContext } = require("../../helpers/tutor");
+const { recordTutorRequest } = require("../../helpers/ai-metrics");
 
 /* ─── Simple pseudo-embedding (no external API needed) ───── */
 function getPseudoEmbedding(text) {
@@ -220,32 +221,72 @@ const handleAICourseAskStream = async (req, res) => {
   const abortController = new AbortController();
   res.on("close", () => abortController.abort());
 
+   const startedAt = performance.now();
+  let firstTokenMs = null;
+  let outcome = "error";
+  let model = "none";
+  let promptVersion = "none";
+  let score = null;
+  let usage = null;
+
   try {
-        const { messages, fixedReply } = await buildTutorMessages(question, courseId);
-    if (fixedReply) {
-      send(fixedReply, true);
-      return res.end();
+    const tutor = await buildTutorMessages(question, courseId);
+    promptVersion = tutor.promptVersion;
+    score = tutor.retrieval.chunks[0]?.score ?? null;
+
+    if (tutor.fixedReply) {
+      outcome = tutor.fixedOutcome;
+      send(tutor.fixedReply, true);
+    } else {
+      model = MODEL;
+      let answer = "";
+      const stream = await client.chat.completions.create({
+        model: MODEL,
+        stream: true,
+        stream_options: { include_usage: true },
+        max_tokens: 1200,
+        messages: tutor.messages,
+      }, { signal: abortController.signal });
+
+      for await (const chunk of stream) {
+        if (chunk.usage) usage = chunk.usage;
+        const text = chunk.choices[0]?.delta?.content;
+        if (text) {
+          if (firstTokenMs === null) firstTokenMs = performance.now() - startedAt;
+          answer += text; // used for the check below; never logged
+          send(text);
+        }
+      }
+
+      // When a student leaves, the stream can stop without an error
+      if (abortController.signal.aborted) {
+        outcome = "cancelled";
+      } else {
+        outcome = /^\W*this isn.t covered in the course notes/i.test(answer) ? "model_refused" : "answered";
+        send("", true);
+      }
     }
-    const stream = await client.chat.completions.create({
-      model: MODEL,
-      stream: true,
-      max_tokens: 1200,
-      messages,
-    }, { signal: abortController.signal });
-    for await (const chunk of stream){
-      const text= chunk.choices[0]?.delta?.content;
-      if (text) send(text);
-    }
-    send("", true);
-  }catch (err){
-    // Cancelled because the student left: not a real error, nothing to send
-    if (!abortController.signal.aborted) {
+  } catch (err) {
+    if (abortController.signal.aborted) {
+      outcome = "cancelled";
+    } else {
+      outcome = "error";
       console.error("AI stream error:", err.message);
       send(" The AI assistant is unavailable right now. Please try again later.", true);
     }
+  } finally {
+    recordTutorRequest({
+      outcome,
+      model,
+      promptVersion,
+      durationMs: performance.now() - startedAt,
+      firstTokenMs,
+      usage,
+      score,
+    });
   }
-  res.end();
-  
+
+  if (!res.writableEnded) res.end();
 };
 
 async function generateQuizWithAI(courseId, lectureTitle) {
