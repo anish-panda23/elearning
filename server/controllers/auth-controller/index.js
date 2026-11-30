@@ -1,6 +1,5 @@
 const User = require("../../models/User");
 const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
 const { OAuth2Client } = require("google-auth-library");
 const {
   signToken,
@@ -185,7 +184,7 @@ const googleAuth = async (req, res) => {
 
     const clientId = process.env.GOOGLE_CLIENT_ID;
 
-    // Verify token with Google if CLIENT_ID is set
+    // Google tokens must always be verified
     if (clientId && !clientId.includes("your_google_client_id")) {
       const client = new OAuth2Client(clientId);
       const ticket = await client.verifyIdToken({
@@ -194,7 +193,11 @@ const googleAuth = async (req, res) => {
       });
       payload = ticket.getPayload();
     } else {
-      payload = jwt.decode(credential);
+      // Never trust a token that hasn't been verified with Google
+      return res.status(503).json({
+        success: false,
+        message: "Google login is not configured",
+      });
     }
 
 

@@ -53,3 +53,24 @@ describe("auth", () => {
     await api().post("/auth/refresh").set("Cookie", cookie).expect(401);
   });
 });
+
+describe("Google login", () => {
+  const originalClientId = process.env.GOOGLE_CLIENT_ID;
+  afterEach(() => {
+    if (originalClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = originalClientId;
+  });
+
+  it.each([undefined, "your_google_client_id"])("rejects a forged token when the client ID is %s", async (clientId) => {
+    if (clientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = clientId;
+    const forged = require("jsonwebtoken").sign({ email: "victim@test.com", sub: "fake" }, "attacker-key");
+
+    const res = await api().post("/auth/google").send({ credential: forged });
+
+    expect(res.status).toBe(503);
+    expect(res.body.success).toBe(false);
+    expect(res.body.data).toBeUndefined();
+    expect(res.headers["set-cookie"]).toBeUndefined();
+  });
+});

@@ -59,6 +59,7 @@ services:
       context: ./client
       args:
         VITE_API_URL: http://localhost:5001
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID}
     ports:
       - "8080:80"
     depends_on:
