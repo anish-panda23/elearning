@@ -22,6 +22,10 @@ const requestLogger = pinoHttp({
   },
   customLogLevel: (req, res, err) => (err || res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info"),
   autoLogging: { ignore: (req) => req.url === "/health" || req.url === "/metrics" },
+    // Leave out the query string and headers: AI questions are sent in the URL
+  serializers: {
+    req: (req) => ({ id: req.id, method: req.method, url: req.url?.split("?")[0] }),
+  },
 });
 
 const registry = new client.Registry();

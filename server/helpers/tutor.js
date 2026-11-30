@@ -89,6 +89,9 @@ async function buildTutorMessages(question, courseId) {
     ],
     retrieval: { chunks: notes.chunks, covered: notes.covered },
     fixedReply: notes.fixedReply,
+        promptVersion: notes.fixedReply ? "none" : notes.covered ? "course-v2" : "general-v1",
+    fixedOutcome:
+      notes.fixedReply === NOT_COVERED_REPLY ? "not_covered" : notes.fixedReply ? "notes_unavailable" : null,
   };
 }
 
