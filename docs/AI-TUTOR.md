@@ -2,6 +2,22 @@
 
 For a short overview, see the [README](../README.md). This page covers how the tutor works, how it is tested, and the full results.
 
+## Key terms
+
+| Term | Meaning |
+|---|---|
+| **RAG** | Find useful notes first, then use them to answer |
+| **Chunk** | A small section of the notes |
+| **Embedding** | Numbers that represent the meaning of some text |
+| **kNN search** | Finds the embeddings closest to the question's embedding |
+| **Cutoff or threshold** | The lowest score that counts as a good match |
+| **Hit rate @4** | How often the expected lecture is in the top 4 results |
+| **MRR** | Measures how high the expected lecture ranks. The best score is 1.00 |
+| **Coverage accuracy** | How often the system correctly decides whether the notes cover a question |
+| **Groundedness** | How well an answer stays within the notes |
+| **LLM-as-judge** | Using an AI model to grade answers. It can make mistakes, so people still need to check its grades |
+| **Holdout questions** | Questions that weren't used to choose the settings |
+
 ## AI Tutor and RAG Pipeline
 
 ### How it works
