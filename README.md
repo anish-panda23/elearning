@@ -4,6 +4,45 @@ A full-stack e-learning platform for students, instructors and admins: course cr
 
 ---
 
+## Documentation
+
+| I want to... | Read |
+|---|---|
+| **Run the app or fix a setup problem** | [Setup Guide](docs/SETUP.md) |
+| **See how the parts work together** | [Architecture](docs/ARCHITECTURE.md) |
+| **Understand the AI design and test results** | [AI Tutor: Technical Details](docs/AI-TUTOR.md) |
+
+---
+
+## Highlights
+
+- **AI tutor** — uses the course's notes on course pages and says when they don't cover a question.
+- **AI testing** — checks note search and answers. GitHub Actions runs the search test when related files change.
+- **AI monitoring (in progress)** — records speed, errors, token use and refusals without adding questions or answers to the metrics.
+- **Payments** — Stripe Checkout and PayPal, with signed webhooks and idempotent order finalization (demo mode when no keys are set).
+- **Faceted catalog** — filter counts, price ranges, sorting, debounced search, and filters kept in the URL so views are shareable.
+- **Admin dashboard**, **email notifications** (BullMQ), **2FA**, **certificates** and a **job board**.
+- **Tested and containerized** — Jest + Vitest suites, Dockerfiles, nginx and Docker Compose.
+
+---
+
+## How the App Fits Together
+
+```mermaid
+flowchart LR
+  U[Browser<br/>React app] <--> S[Express server]
+  S --> M[(MongoDB<br/>main data)]
+  S --> R[(Redis<br/>cache and jobs)]
+  S --> E[(Elasticsearch<br/>course search)]
+  S --> Q[(Qdrant<br/>AI note search)]
+  S --> A[Groq and Gemini<br/>AI services]
+  S --> P[Stripe and PayPal<br/>payments]
+```
+
+React shows the pages, and Express handles the requests. Each database or service has its own job. See [Architecture](docs/ARCHITECTURE.md) for more.
+
+---
+
 ## The AI Tutor in Simple Words
 
 ### The goal
@@ -69,15 +108,30 @@ See [AI Tutor: Technical Details](docs/AI-TUTOR.md) for the full design and resu
 
 ---
 
-## Highlights
+## Quick Start with Docker
 
-- **AI tutor** — uses the course's notes on course pages and says when they don't cover a question.
-- **AI testing** — checks note search and answers. GitHub Actions runs the search test when related files change.
-- **AI monitoring (in progress)** — records speed, errors, token use and refusals without adding questions or answers to the metrics.
-- **Payments** — Stripe Checkout and PayPal, with signed webhooks and idempotent order finalization (demo mode when no keys are set).
-- **Faceted catalog** — filter counts, price ranges, sorting, debounced search, and filters kept in the URL so views are shareable.
-- **Admin dashboard**, **email notifications** (BullMQ), **2FA**, **certificates** and a **job board**.
-- **Tested and containerized** — Jest + Vitest suites, Dockerfiles, nginx and Docker Compose.
+You need Git, Node.js 22 or newer, Docker Desktop and a MongoDB database. The AI features also need Groq and Gemini API keys.
+
+1. Download the project:
+   ```bash
+   git clone https://github.com/anish-panda23/elearning.git
+   cd elearning
+   ```
+2. Create the settings files by following [step 2 of the setup guide](docs/SETUP.md#2-add-your-settings).
+3. Start the app:
+   ```bash
+   docker compose up -d --build redis elasticsearch qdrant server client
+   ```
+4. Add the AI notes:
+   ```bash
+   cd server
+   npm ci
+   npm run rag:index
+   npm run rag:ingest
+   ```
+5. Open **http://localhost:8080**.
+
+The included notes use course IDs from the original database. **If you use a new database, [add notes for your own courses](docs/SETUP.md#if-you-use-a-new-database).** The [setup guide](docs/SETUP.md) also covers development, Google login, tests and common problems.
 
 ---
 
@@ -122,117 +176,6 @@ See [AI Tutor: Technical Details](docs/AI-TUTOR.md) for the full design and resu
 
 ---
 
-## Folder Structure
-
-```bash
-elearning/
-├── .github/workflows/
-│   └── rag-eval.yml          # RAG quality gate (retrieval evaluation in CI)
-├── docs/
-│   └── AI-TUTOR.md           # AI design, tests and full results
-├── client/                   # React frontend (Vite)
-│   └── src/
-│       ├── components/       # incl. AICourseAssistantWidget, catalog filters, admin views
-│       ├── pages/            # student, instructor and admin pages
-│       └── lib/              # catalog URL params, category styles
-├── server/                   # Express API
-│   ├── controllers/          # incl. ai-controller (chat, quiz, smart search)
-│   ├── helpers/
-│   │   ├── ai-metrics.js     # AI tutor metrics
-│   │   ├── llm.js            # Groq chat client + Gemini embedding client
-│   │   ├── qdrant.js         # Qdrant vector database client
-│   │   ├── rag.js            # chunking, vector search, relevance threshold
-│   │   └── tutor.js          # prompt builder shared by chat and evals
-│   ├── rag-docs/<courseId>/  # lecture notes used by RAG
-│   ├── eval/                 # dataset + evaluation reports
-│   ├── scripts/              # create-rag-index, ingest-rag, eval-rag, eval-answers, make-admin
-│   └── tests/
-└── docker-compose.yml        # Redis, Elasticsearch, Qdrant, server, client
-```
-
----
-
-## Environment Variables
-
-Copy `server/.env.example` to `server/.env` and fill in what you use. Main groups:
-
-```bash
-# Core
-PORT=5001
-MONGO_URI=mongodb://127.0.0.1:27017/elearning
-CLIENT_URL=http://localhost:5173
-JWT_SECRET=...
-JWT_REFRESH_SECRET=...
-
-# Search and queues
-ELASTICSEARCH_NODE=http://localhost:9200
-REDIS_HOST=localhost
-REDIS_PORT=6379
-
-# Chat model (any OpenAI-compatible API, such as Groq)
-LLM_BASE_URL=https://api.groq.com/openai/v1
-LLM_API_KEY=
-LLM_MODEL=openai/gpt-oss-20b
-
-# Embeddings (Gemini). The index needs 768 dimensions.
-EMBED_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
-EMBED_API_KEY=
-LLM_EMBED_MODEL=gemini-embedding-001
-QDRANT_URL=http://localhost:6333
-RAG_MIN_SCORE=0.794
-
-# Payments (empty = demo mode)
-STRIPE_SECRET_KEY=
-STRIPE_WEBHOOK_SECRET=
-PAYPAL_CLIENT_ID=
-PAYPAL_SECRET_ID=
-
-# Email (empty = logged to the console)
-SMTP_HOST=
-SMTP_USER=
-SMTP_PASS=
-MAIL_FROM=
-```
-
-Never commit `.env` files; they are git-ignored.
-
----
-
-## Setup and Run
-
-```bash
-# 1. Install
-git clone <repository-url> && cd elearning
-cd server && npm install && cd ../client && npm install && cd ..
-
-# 2. Infrastructure (Redis, Elasticsearch and Qdrant)
-docker compose up -d redis elasticsearch qdrant
-
-# 3. Copy server/.env.example to server/.env, then add your settings and API keys
-
-# 4. Build the RAG index from the course notes
-cd server
-npm run rag:index
-npm run rag:ingest
-
-# 5. Run the app
-npm run dev                    # API on http://localhost:5001
-cd ../client && npm run dev    # app on http://localhost:5173
-```
-
-To run everything in containers instead: `docker compose up -d --build` (app on http://localhost:8080).
-
-### Tests and evaluation
-
-```bash
-cd server && npm test              # API tests (Jest)
-cd client && npx vitest run        # UI tests (Vitest)
-cd server && npm run eval:retrieval   # RAG retrieval metrics (fast)
-cd server && npm run eval:answers     # answer quality with LLM-as-judge (uses API quota)
-```
-
----
-
 ## Challenges Solved
 
 - **Keeping answers tied to course notes** — vector search always returns results, so code checks a relevance cutoff first. The cutoff is tuned separately for each embedding model (0.794 for Gemini with Qdrant).
@@ -242,14 +185,6 @@ cd server && npm run eval:answers     # answer quality with LLM-as-judge (uses A
 - **Search correctness** — Elasticsearch results were capped at 10 and sort was ignored; fixed, with disjunctive facet counts.
 - **Privacy** — the public course list exposed enrolled students' names and emails; now it returns only a count.
 - **Payment safety** — Stripe webhooks are verified against the raw body and order finalization is idempotent.
-
----
-
-## Resume Summary
-
-Built a full-stack e-learning platform (React, Node.js, Express, MongoDB, Docker) with an **AI tutor using retrieval-augmented generation**: lecture notes are chunked, embedded with Gemini and stored as vectors in **Qdrant**; questions run a course-filtered **kNN search** and a Groq-hosted LLM (`openai/gpt-oss-20b`) is instructed to answer from the retrieved notes, streamed over SSE. Added a **retrieval evaluation** (labelled dataset, hit rate, MRR and coverage accuracy) that runs in **GitHub Actions**; compared cutoffs after moving to Gemini, reaching 95% coverage accuracy on 22 tuning questions, then using 20 new questions to find the real gap (80%). Also integrated Stripe and PayPal payments, a faceted catalog, an admin dashboard, queued email notifications and 2FA.
-
-**Skills:** RAG, Qdrant, vector search, embeddings, prompt engineering, LLM evaluation, LLM-as-judge, CI quality gates, React, Node.js, Express, MongoDB, Elasticsearch, Redis, BullMQ, Stripe, Docker, GitHub Actions.
 
 ---
 
