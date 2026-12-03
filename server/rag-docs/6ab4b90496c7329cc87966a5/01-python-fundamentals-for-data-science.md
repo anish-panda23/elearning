@@ -9,6 +9,21 @@ Python is the most popular language for data science because it is easy to read 
 - **bool** for True and False.
 - **None** means "no value", similar to null in JavaScript.
 
+## What is data science?
+
+Data science means using data to answer questions and make better decisions. It combines programming, statistics and knowledge of the subject being studied.
+
+A typical data science project has these steps:
+
+1. Ask a clear question.
+2. Collect the data.
+3. Clean the data by fixing errors and dealing with missing values.
+4. Explore the data using summaries and charts.
+5. Build a model if the question needs one.
+6. Explain the results clearly.
+
+For example, a school could study attendance and test scores to find students who may need extra help.
+
 ## Collections
 
 - **list**: ordered and changeable, `scores = [90, 85, 77]`.

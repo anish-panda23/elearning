@@ -1,0 +1,37 @@
+groups:
+  - name: ai-tutor
+    rules:
+      - alert: ServerDown
+        expr: up{job="elearning-server"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Prometheus cannot reach the server"
+      - alert: TutorHighFailureRate
+        expr: |
+          (
+            sum(rate(ai_tutor_requests_total{outcome=~"error|notes_unavailable"}[10m])) / sum(rate(ai_tutor_requests_total{outcome!="cancelled"}[10m])) 
+
+          ) > 0.10
+          and 
+          sum(increase(ai_tutor_requests_total{outcome!="cancelled"}[10m])) >= 5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 10% of tutor requests are failing"
+
+      - alert: TutorSlow
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by(le) (rate(ai_tutor_duration_seconds_bucket{outcome=~"answered|model_refused"}[10m]))
+           ) > 10
+           and 
+           sum(increase(ai_tutor_duration_seconds_count{outcome=~"answered|model_refused"}[10m])) >=5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The tutor's 95th percentile response time is over 10 seconds"         
