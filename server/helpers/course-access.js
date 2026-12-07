@@ -1,4 +1,5 @@
 const Course = require("../models/Course");
+const StudentCourses = require("../models/StudentCourses");
 
 // A user can access a course's live features if they teach it or are enrolled in it.
 const canAccessCourse = async (user, courseId) => {
@@ -16,4 +17,17 @@ const canAccessCourse = async (user, courseId) => {
   }
 };
 
-module.exports = { canAccessCourse };
+// AI tutor and quizzes: like canAccessCourse, plus admins and anyone with the course in
+// their purchases. Requests without a course need only a login.
+const canUseCourseAI = async (user, courseId) => {
+  if (!courseId) return true;
+  if (user?.role === "admin") return true;
+  if (await canAccessCourse(user, courseId)) return true;
+  const bought = await StudentCourses.exists({
+    userId: String(user._id),
+    "courses.courseId": String(courseId),
+  });
+  return Boolean(bought);
+};
+
+module.exports = { canAccessCourse, canUseCourseAI };
