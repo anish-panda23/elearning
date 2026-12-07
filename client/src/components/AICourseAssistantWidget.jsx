@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Sparkles, Send, Brain, X, RotateCcw, Mic, MicOff, Trash2, Download } from "lucide-react";
+import { Sparkles, Send, Brain, X, RotateCcw, Mic, MicOff, Trash2, Download, ThumbsUp, ThumbsDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import ReactMarkdown from "react-markdown";
 
@@ -13,6 +13,83 @@ const SUGGESTIONS = [
   "🎓 Explain step-by-step",
   "❓ Quiz me on key concepts",
 ];
+
+/* ─── 👍/👎 feedback under one answer ─────────────────────── */
+// The question and answer are sent only if the student ticks the box
+export function AnswerFeedback({ answerId, question, answer }) {
+  const [rating, setRating] = useState(null);
+  const [consent, setConsent] = useState(false);
+  const [status, setStatus] = useState("idle"); // idle | saving | saved | error
+
+  async function sendFeedback(nextRating, nextConsent) {
+    setStatus("saving");
+    try {
+      const res = await fetch(`${AI_BASE}/feedback`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${JSON.parse(sessionStorage.getItem("accessToken") || '""')}`,
+        },
+        body: JSON.stringify({
+          answerId,
+          rating: nextRating,
+          consent: nextConsent,
+          ...(nextConsent ? { question, answer } : {}),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.message || "Could not save feedback");
+      setRating(nextRating);
+      setConsent(nextConsent);
+      setStatus("saved");
+    } catch {
+      setStatus("error");
+    }
+  }
+
+  const busy = status === "saving";
+
+  return (
+    <div className="ai-feedback">
+      <div className="ai-feedback-row">
+        <span>Was this helpful?</span>
+        <button
+          type="button"
+          className={`ai-feedback-btn ${rating === "up" ? "ai-feedback-btn--on" : ""}`}
+          aria-label="Helpful"
+          aria-pressed={rating === "up"}
+          disabled={busy}
+          onClick={() => sendFeedback("up", consent)}
+        >
+          <ThumbsUp size={13} />
+        </button>
+        <button
+          type="button"
+          className={`ai-feedback-btn ${rating === "down" ? "ai-feedback-btn--on" : ""}`}
+          aria-label="Not helpful"
+          aria-pressed={rating === "down"}
+          disabled={busy}
+          onClick={() => sendFeedback("down", consent)}
+        >
+          <ThumbsDown size={13} />
+        </button>
+        {status === "saved" && <span className="ai-feedback-note">Thanks for your feedback</span>}
+        {status === "error" && <span className="ai-feedback-note ai-feedback-note--error">{"Couldn't save. Try again."}</span>}
+      </div>
+      {rating && (
+        <label className="ai-feedback-consent">
+          <input
+            type="checkbox"
+            checked={consent}
+            disabled={busy}
+            onChange={(e) => sendFeedback(rating, e.target.checked)}
+          />
+          {"Share this question and answer to help improve the tutor. They're deleted after 90 days."}
+        </label>
+      )}
+    </div>
+  );
+}
 
 /* ─── Tab: AI Q&A Chat ───────────────────────────────────── */
 function ChatTab({ courseId }) {
@@ -94,17 +171,23 @@ function ChatTab({ courseId }) {
     setQuestion("");
     setMessages((prev) => [...prev, { role: "user", text: userQ }]);
     setIsStreaming(true);
-    setMessages((prev) => [...prev, { role: "assistant", text: "" }]);
+    // Keep the question with the answer, in case the student agrees to share both
+    setMessages((prev) => [...prev, { role: "assistant", text: "", question: userQ }]);
 
     try {
-      const response = await fetch(
-        `${AI_BASE}/ask-stream?question=${encodeURIComponent(userQ)}&courseId=${courseId || ""}`,
-        {
-          headers: {
-            Authorization: `Bearer ${JSON.parse(sessionStorage.getItem("accessToken") || '""')}`,
-          },
-        }
-      );
+      // POST, so the question isn't saved in URLs or server logs
+      const response = await fetch(`${AI_BASE}/ask-stream`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${JSON.parse(sessionStorage.getItem("accessToken") || '""')}`,
+        },
+        body: JSON.stringify({ question: userQ, courseId: courseId || undefined }),
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.message || `Request failed (${response.status})`);
+      }
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = ""; // holds an unfinished message until the rest arrives
@@ -124,6 +207,8 @@ function ChatTab({ courseId }) {
                 msgs[msgs.length - 1] = {
                   ...msgs[msgs.length - 1],
                   text: msgs[msgs.length - 1].text + data.token,
+                  // The last message has the ID that 👍/👎 votes are saved against
+                  ...(data.answerId ? { answerId: data.answerId } : {}),
                 };
                 return msgs;
               });
@@ -163,6 +248,7 @@ function ChatTab({ courseId }) {
               {isStreaming && i === messages.length - 1 && m.role === "assistant" && (
                 <span className="ai-cursor" />
               )}
+              {m.answerId && <AnswerFeedback answerId={m.answerId} question={m.question} answer={m.text} />}
             </div>
           </div>
         ))}
@@ -466,6 +552,23 @@ const widgetCSS = `
     font-size: 0.7rem; font-weight: 600; cursor: pointer; transition: color 0.15s;
   }
   .ai-tool-btn:hover { color: #a78bfa; }
+
+  /* 👍/👎 feedback */
+  .ai-feedback { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08); font-size: 0.7rem; color: rgba(255,255,255,0.6); }
+  .ai-feedback-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .ai-feedback-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; border-radius: 6px; cursor: pointer;
+    background: none; border: 1px solid rgba(255,255,255,0.15); color: rgba(255,255,255,0.7);
+  }
+  .ai-feedback-btn:hover:not(:disabled) { border-color: #a78bfa; color: #fff; }
+  .ai-feedback-btn:focus-visible { outline: 2px solid #a78bfa; outline-offset: 1px; }
+  .ai-feedback-btn--on { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+  .ai-feedback-btn:disabled { opacity: 0.6; cursor: default; }
+  .ai-feedback-note { color: rgba(255,255,255,0.5); }
+  .ai-feedback-note--error { color: #fca5a5; }
+  .ai-feedback-consent { display: flex; align-items: flex-start; gap: 6px; margin-top: 6px; cursor: pointer; line-height: 1.4; }
+  .ai-feedback-consent input { margin-top: 2px; accent-color: #7c3aed; }
 
   /* Tabs */
   .ai-tabs {

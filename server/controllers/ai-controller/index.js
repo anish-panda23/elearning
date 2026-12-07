@@ -3,6 +3,26 @@ const Course = require("../../models/Course");
 const {client, MODEL}= require("../../helpers/llm");
 const { buildTutorMessages, getCourseContext } = require("../../helpers/tutor");
 const { recordTutorRequest } = require("../../helpers/ai-metrics");
+const { randomUUID } = require("crypto");
+const TutorAnswer = require("../../models/TutorAnswer");
+const { canUseCourseAI } = require("../../helpers/course-access");
+
+// Students can rate these. Errors and cancelled answers have nothing to rate.
+const RATEABLE_OUTCOMES = ["answered", "model_refused", "not_covered"];
+
+// Saves a record without the question or answer text, and returns its ID.
+// If saving fails, the student still gets the answer, just without vote buttons.
+async function saveAnswerRecord({ userId, courseId, outcome, promptVersion, model }) {
+  if (!RATEABLE_OUTCOMES.includes(outcome)) return null;
+  try {
+    const answerId = randomUUID();
+    await TutorAnswer.create({ answerId, userId, courseId, outcome, promptVersion, model });
+    return answerId;
+  } catch (err) {
+    console.error("Could not save the tutor answer record:", err.message);
+    return null;
+  }
+}
 
 /* ─── Simple pseudo-embedding (no external API needed) ───── */
 function getPseudoEmbedding(text) {
@@ -201,10 +221,18 @@ const QUIZ_BANK = {
 // Prompt building (course info + RAG notes) lives in helpers/tutor.js, shared with the eval scripts
 
 const handleAICourseAskStream = async (req, res) => {
-  const { question, courseId } = req.query;
+  // POST body, so questions don't end up in URLs, browser history or proxy logs
+  const { question, courseId } = req.body || {};
 
-  if (!question || typeof question !== "string") {
-    return res.status(400).json({ success: false, message: "question param is required" });
+  if (typeof question !== "string" || !question.trim() || question.length > 1000) {
+    return res.status(400).json({ success: false, message: "question is required (1-1000 characters)" });
+  }
+  if (courseId != null && typeof courseId !== "string") {
+    return res.status(400).json({ success: false, message: "courseId must be a string" });
+  }
+  // Only students who bought the course, its instructor and admins can ask about it
+  if (!(await canUseCourseAI(req.user, courseId))) {
+    return res.status(403).json({ success: false, message: "You don't have access to this course" });
   }
 
   // SSE headers
@@ -213,8 +241,8 @@ const handleAICourseAskStream = async (req, res) => {
   res.setHeader("Connection", "keep-alive");
   res.setHeader("Access-Control-Allow-Origin", process.env.CLIENT_URL || "http://localhost:5173");
 
-  const send = (token , done = false) => {
-    res.write(`data: ${JSON.stringify({token, done})}\n\n`);
+  const send = (token, done = false, extra = {}) => {
+    res.write(`data: ${JSON.stringify({ token, done, ...extra })}\n\n`);
   };
 
   // Stop generating if the student closes the chat mid-answer
@@ -236,7 +264,14 @@ const handleAICourseAskStream = async (req, res) => {
 
     if (tutor.fixedReply) {
       outcome = tutor.fixedOutcome;
-      send(tutor.fixedReply, true);
+      const answerId = await saveAnswerRecord({
+        userId: String(req.user._id),
+        courseId: typeof courseId === "string" && courseId ? courseId : null,
+        outcome,
+        promptVersion,
+        model,
+      });
+      send(tutor.fixedReply, true, { answerId });
     } else {
       model = MODEL;
       let answer = "";
@@ -263,7 +298,14 @@ const handleAICourseAskStream = async (req, res) => {
         outcome = "cancelled";
       } else {
         outcome = /^\W*this isn.t covered in the course notes/i.test(answer) ? "model_refused" : "answered";
-        send("", true);
+        const answerId = await saveAnswerRecord({
+          userId: String(req.user._id),
+          courseId: typeof courseId === "string" && courseId ? courseId : null,
+          outcome,
+          promptVersion,
+          model,
+        });
+        send("", true, { answerId });
       }
     }
   } catch (err) {
@@ -336,7 +378,14 @@ async function generateQuizWithAI(courseId, lectureTitle) {
 ════════════════════════════════════════════════════════════ */
 const handleGenerateQuiz = async (req, res) => {
   try {
-    const { courseId, lectureTitle } = req.body;
+    const { courseId, lectureTitle } = req.body || {};
+    if ((courseId != null && typeof courseId !== "string") ||
+        (lectureTitle != null && (typeof lectureTitle !== "string" || lectureTitle.length > 200))) {
+      return res.status(400).json({ success: false, message: "Invalid courseId or lectureTitle" });
+    }
+    if (!(await canUseCourseAI(req.user, courseId))) {
+      return res.status(403).json({ success: false, message: "You don't have access to this course" });
+    }
     const cacheKey = `quiz:${courseId || "default"}:${lectureTitle || ""}`;
 
     if (quizCache.has(cacheKey)) {

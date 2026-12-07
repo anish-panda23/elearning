@@ -12,7 +12,8 @@
     "rag:index": "node scripts/create-rag-index.js",
     "rag:ingest": "node scripts/ingest-rag.js",
     "eval:retrieval": "node scripts/eval-rag.js",
-    "eval:answers": "node scripts/eval-answers.js"
+    "eval:answers": "node scripts/eval-answers.js",
+    "feedback:review": "node scripts/review-feedback.js"
   },
   "keywords": [],
   "author": "",

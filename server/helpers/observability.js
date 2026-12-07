@@ -49,7 +49,17 @@ const metricsMiddleware = (req, res, next) => {
   next();
 };
 
+// If METRICS_TOKEN is set, /metrics needs "Authorization: Bearer <token>" (Prometheus sends it).
+// Unset (local dev, tests) leaves it open.
 const metricsHandler = async (req, res) => {
+  const expected = process.env.METRICS_TOKEN;
+  if (expected) {
+    const given = Buffer.from(String(req.headers.authorization || ""));
+    const want = Buffer.from(`Bearer ${expected}`);
+    if (given.length !== want.length || !crypto.timingSafeEqual(given, want)) {
+      return res.status(401).end("Unauthorized");
+    }
+  }
   res.set("Content-Type", registry.contentType);
   res.end(await registry.metrics());
 };

@@ -37,6 +37,33 @@ const topScore = new client.Histogram({
   registers: [registry],
 });
 
+// Counts each new or changed vote. A changed vote adds 1 to the new rating and
+// doesn't remove the old one, so this shows voting activity, not current totals.
+const feedback = new client.Counter({
+  name: "ai_tutor_feedback_total",
+  help: "Student 👍/👎 votes on tutor answers, counted when a vote is new or changed",
+  labelNames: ["rating", "outcome", "prompt_version"],
+  registers: [registry],
+});
+
+// Start each expected combination at 0. Otherwise the first vote creates the counter at 1,
+// and increase() in Prometheus can't see it, because there's no earlier value to compare with.
+const FEEDBACK_SERIES = [
+  ["not_covered", "none"],
+  ["answered", "course-v2"],
+  ["model_refused", "course-v2"],
+  ["answered", "general-v1"],
+];
+for (const rating of ["up", "down"]) {
+  for (const [outcome, promptVersion] of FEEDBACK_SERIES) {
+    feedback.inc({ rating, outcome, prompt_version: promptVersion }, 0);
+  }
+}
+
+function recordTutorFeedback({ rating, outcome, promptVersion }) {
+  feedback.inc({ rating, outcome, prompt_version: promptVersion });
+}
+
 // Never pass the question, answer, name, email or user ID to this function
 function recordTutorRequest({ outcome, model, promptVersion, durationMs, firstTokenMs, usage, score }) {
   requests.inc({ outcome, model, prompt_version: promptVersion });
@@ -61,4 +88,4 @@ function recordTutorRequest({ outcome, model, promptVersion, durationMs, firstTo
   });
 }
 
-module.exports = { recordTutorRequest };
+module.exports = { recordTutorRequest, recordTutorFeedback };

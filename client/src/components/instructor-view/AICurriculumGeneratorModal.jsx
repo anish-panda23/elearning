@@ -27,11 +27,14 @@ export default function AICurriculumGeneratorModal({ triggerBtn }) {
       const token = JSON.parse(sessionStorage.getItem("accessToken") || '""');
       const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:5001").replace(/\/$/, "");
       
-      const response = await fetch(`${API_BASE}/ai/ask-stream?question=${encodeURIComponent(
-        `Generate a professional 5-section course curriculum for topic: "${topic}" level: ${level}. Format as Section 1, Section 2... with lecture titles and estimated minutes.`
-      )}`, {
-        headers: { Authorization: `Bearer ${token}` }
+      const response = await fetch(`${API_BASE}/ai/ask-stream`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          question: `Generate a professional 5-section course curriculum for topic: "${topic}" level: ${level}. Format as Section 1, Section 2... with lecture titles and estimated minutes.`,
+        }),
       });
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();

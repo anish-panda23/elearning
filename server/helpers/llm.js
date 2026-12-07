@@ -3,13 +3,17 @@ const OpenAi = require("openai");
 
 const client = new OpenAi({
     baseURL: process.env.LLM_BASE_URL,
-    apiKey: process.env.LLM_API_KEY || "ollama", 
-    
+    apiKey: process.env.LLM_API_KEY || "ollama",
+    // Don't let a stuck provider hold a request open forever
+    timeout: Number(process.env.LLM_TIMEOUT_MS) || 60_000,
+    maxRetries: 2,
 });
 
 const embedClient = new OpenAi({
     baseURL: process.env.EMBED_BASE_URL || process.env.LLM_BASE_URL,
     apiKey: process.env.EMBED_API_KEY || process.env.LLM_API_KEY || "ollama",
+    timeout: Number(process.env.EMBED_TIMEOUT_MS) || 15_000,
+    maxRetries: 2,
 });
 
 const MODEL = process.env.LLM_MODEL || "qwen2.5-coder:7b";

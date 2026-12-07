@@ -35,3 +35,11 @@ groups:
           severity: warning
         annotations:
           summary: "The tutor's 95th percentile response time is over 10 seconds"         
+
+      - alert: TutorTokenSpike
+        expr: sum(increase(ai_tutor_tokens_total[1h])) > 200000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The tutor used over 200k tokens in the last hour: check for abuse or a loop"
